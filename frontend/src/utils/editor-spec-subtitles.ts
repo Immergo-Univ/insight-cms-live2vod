@@ -8,6 +8,7 @@ import {
   selectedSubtitleLanguageCodes,
   tenantAvailableLanguages,
 } from "@/utils/tenant-subtitle-defaults";
+import { clipDubbingEnabled } from "@/utils/editor-subclip-dubbing";
 import {
   clipBurnInEnabled,
   clipSubtitleGenerateEnabled,
@@ -96,5 +97,34 @@ export function transcribeRootFromClip(
           transcribeInferSpeakerNames: st.transcribeInferSpeakerNames,
         }
       : {}),
+  };
+}
+
+/** Flags the encoder reads. Clip AI settings win over the legacy session defaults. */
+export function transcribeFlagsFromClip(
+  clip: EditorSubClip,
+  tenant: TenantDto | null | undefined,
+): {
+  transcribeSpeakerDiarization: boolean;
+  transcribeGenerateNews: boolean;
+  transcribeNewsLocales: Record<string, boolean>;
+  transcribeInferSpeakerNames: boolean;
+} {
+  const root = transcribeRootFromClip(clip, tenant);
+  const settings = normalizeEditorSubtitleSettings(clip.subtitleSettings);
+  if (clipSubtitleGenerateEnabled(clip) && subtitleLanguagesFromClip(clip).length > 0) {
+    return {
+      transcribeSpeakerDiarization: root.transcribeSpeakerDiarization !== false,
+      transcribeGenerateNews: root.transcribeGenerateNews === true,
+      transcribeNewsLocales: root.transcribeNewsLocales ?? {},
+      transcribeInferSpeakerNames: root.transcribeInferSpeakerNames === true,
+    };
+  }
+  return {
+    transcribeSpeakerDiarization:
+      settings.transcribeSpeakerDiarization !== false || clipDubbingEnabled(clip),
+    transcribeGenerateNews: clipTranscriptNewsGenerateEnabled(clip),
+    transcribeNewsLocales: newsLocalesFromClip(clip, tenant),
+    transcribeInferSpeakerNames: settings.transcribeInferSpeakerNames === true,
   };
 }

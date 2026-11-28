@@ -28,7 +28,6 @@ import {
   ZOOM_LEVELS_MS,
 } from "@/components/editor/editor-constants";
 import { EditorRealtimeSeekBar } from "@/components/editor/editor-realtime-seek-bar";
-import type { RealtimeTranscribeSettings } from "@/components/editor/editor-transcribe-settings-modal";
 import { clampClipTimeRange } from "@/components/editor/editor-timeline";
 import type { EditorPlayerRef, EditorTimelineHandle } from "@/components/editor";
 import { detectAds, getPrecalculatedAds } from "@/services/ads.service";
@@ -63,6 +62,7 @@ import type {
 } from "@/types/editor";
 import { installEditorConsoleTools } from "@/utils/editor-console-debug";
 import { EditorClipAiModal } from "@/components/editor/editor-clip-ai-modal";
+import { applyClipAiSelection, type ClipAiSelection } from "@/utils/editor-clip-ai-config";
 import {
   buildDefaultSubtitleLocales,
   buildDefaultNewsLocales,
@@ -74,7 +74,7 @@ import {
   clipHasSelectedSubtitleLocales,
   clipSubtitleGenerateEnabled,
 } from "@/utils/editor-subclip-subtitles";
-import { subtitlesConfigFromClip, transcribeRootFromClip } from "@/utils/editor-spec-subtitles";
+import { subtitlesConfigFromClip, transcribeFlagsFromClip, transcribeRootFromClip } from "@/utils/editor-spec-subtitles";
 import { dubbingConfigFromClip, dubbingRootFromClip } from "@/utils/editor-spec-dubbing";
 import {
   clipDubbingEnabled,
@@ -88,22 +88,6 @@ import {
 
 /** Default length for a manually inserted ad slot (seconds). */
 const DEFAULT_NEW_AD_DURATION_SEC = 30;
-
-const RT_TRANSCRIBE_SETTINGS_KEY = "live2vod-rt-transcribe-settings-v1";
-
-function loadRealtimeTranscribeSettings(): RealtimeTranscribeSettings {
-  try {
-    const raw = sessionStorage.getItem(RT_TRANSCRIBE_SETTINGS_KEY);
-    if (!raw) return { speakerDiarization: true, generateNews: true };
-    const p = JSON.parse(raw) as Partial<RealtimeTranscribeSettings>;
-    return {
-      speakerDiarization: p.speakerDiarization !== false,
-      generateNews: p.generateNews !== false,
-    };
-  } catch {
-    return { speakerDiarization: true, generateNews: true };
-  }
-}
 
 /** One sub-clip spanning the full parent window (relative t=0 .. duration). */
 function createDefaultFullWindowSubClip(
@@ -301,22 +285,9 @@ function buildSingleClipEditorStateJson(
 
   const targetJson = editorSubClipToStateJsonClip(target);
 
-  const transcribeSettings = loadRealtimeTranscribeSettings();
   const rootFromClip = transcribeRootFromClip(target, tenantForSpec);
   const rootDubbing = dubbingRootFromClip(target, tenantForSpec);
-  const rootTranscribe = clipSubtitleGenerateEnabled(target)
-    ? {
-        transcribeSpeakerDiarization: rootFromClip.transcribeSpeakerDiarization,
-        transcribeGenerateNews: rootFromClip.transcribeGenerateNews,
-        transcribeNewsLocales: rootFromClip.transcribeNewsLocales,
-        transcribeInferSpeakerNames: rootFromClip.transcribeInferSpeakerNames,
-      }
-    : {
-        // Dubbing still needs speaker diarization even when VTT is off.
-        transcribeSpeakerDiarization:
-          clipDubbingEnabled(target) || transcribeSettings.speakerDiarization,
-        transcribeGenerateNews: transcribeSettings.generateNews,
-      };
+  const rootTranscribe = transcribeFlagsFromClip(target, tenantForSpec);
 
   return {
     clipUrl: parentClipUrl,
@@ -1441,6 +1412,13 @@ export function EditorPage() {
     [clips, aiClipId],
   );
 
+  const handleSaveClipAi = useCallback(
+    (clipId: string, selection: ClipAiSelection) => {
+      setClips((prev) => prev.map((c) => (c.id === clipId ? applyClipAiSelection(c, selection, tenant) : c)));
+    },
+    [tenant],
+  );
+
   const handleSetClipTranscriptNewsGenerate = useCallback(
     (clipId: string, enabled: boolean) => {
       setClips((prev) =>
@@ -1920,12 +1898,9 @@ export function EditorPage() {
 
       {aiClip ? (
         <EditorClipAiModal
-          vodGuid={(() => {
-            const job = pickLatestVodEncodeJobForEditorClip(vodJobs, aiClip.id);
-            const guid = job?.editorSpec?.__vodGuid;
-            return typeof guid === "string" && guid.trim() ? guid.trim() : null;
-          })()}
+          clip={aiClip}
           onClose={() => setAiClipId(null)}
+          onSave={handleSaveClipAi}
         />
       ) : null}
     </div>

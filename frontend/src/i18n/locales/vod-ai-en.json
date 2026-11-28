@@ -15,6 +15,9 @@
     "readySummary": "{{ready}} of {{total}} ready · {{used}} credits used",
     "buyCredits": "Buy credits",
     "footer": "Each service runs on its own when you press Run, and its box turns into the result. Each language is billed separately; the final amount is adjusted to the actual AI usage.",
+    "footerConfigure": "These languages are saved on the clip. Speech-to-text, subtitles, news, and dubbing run when the clip is encoded.",
+    "save": "Save",
+    "saved": "AI options saved. They run when this clip is encoded.",
     "pendingOrder": "Credit order #{{number}} for {{credits}} credits ({{price}}) is pending approval.",
     "pendingEnterprise": "Your Enterprise request #{{number}} was sent to Customer Success.",
     "cancelOrder": "Cancel order",
@@ -33,6 +36,8 @@
       "processing": "Processing",
       "addLanguage": "Add language",
       "notRun": "Not run",
+      "configured": "On encode",
+      "off": "Off",
       "comingSoon": "Coming soon"
     },
     "credits": "{{value}} cr",

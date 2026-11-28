@@ -652,10 +652,15 @@ export interface EditorSubClipEncodeOptions {
   /** Per-locale VTT generation flags (subset of tenant availableLanguages). */
   subtitleLocales?: Record<string, boolean>;
   /**
-   * When true, encode generates transcript + news drafts (requires VTT generation).
-   * Turning this on in the editor also enables VTT for all tenant languages.
+   * When true, encode drafts news for `newsLocales`.
+   * With VTT off, the encoder still transcribes after encode and then writes the articles.
    */
   transcriptNewsGenerateEnabled?: boolean;
+  /**
+   * Speech-to-text languages saved from the clip AI dialog (`auto` = detect).
+   * Encode produces one diarized transcript; a single concrete language is the Whisper source.
+   */
+  speechToTextLocales?: Record<string, boolean>;
   /** Per-locale news generation flags for transcript modal. */
   newsLocales?: Record<string, boolean>;
   subtitleSettings?: EditorSubtitleSettings;

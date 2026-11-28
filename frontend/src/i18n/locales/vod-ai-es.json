@@ -15,6 +15,9 @@
     "readySummary": "{{ready}} de {{total}} listos · {{used}} créditos usados",
     "buyCredits": "Comprar créditos",
     "footer": "Cada servicio se ejecuta por separado al presionar Ejecutar, y su caja pasa a mostrar el resultado. Cada idioma se cobra por separado; el monto final se ajusta al uso real de IA.",
+    "footerConfigure": "Estos idiomas quedan guardados en el clip. La transcripción, los subtítulos, la nota y el doblaje se procesan al encodear.",
+    "save": "Guardar",
+    "saved": "Opciones de IA guardadas. Se procesan cuando se encodea este clip.",
     "pendingOrder": "La orden de créditos #{{number}} por {{credits}} créditos ({{price}}) está pendiente de aprobación.",
     "pendingEnterprise": "Tu solicitud Enterprise #{{number}} fue enviada a Customer Success.",
     "cancelOrder": "Cancelar orden",
@@ -33,6 +36,8 @@
       "processing": "Procesando",
       "addLanguage": "Agregar idioma",
       "notRun": "Sin ejecutar",
+      "configured": "Al encodear",
+      "off": "Apagado",
       "comingSoon": "Próximamente"
     },
     "credits": "{{value}} cr",

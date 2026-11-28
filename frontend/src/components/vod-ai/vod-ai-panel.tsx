@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type {
@@ -38,6 +38,12 @@ export interface VodAiPanelProps {
   onCancelOrder: (order: CreditOrder) => void;
   /** Shown only when this panel is opened as a dialog (clip AI). The VOD page leaves it unset. */
   onClose?: () => void;
+  /** `configure` saves languages onto the clip for the next encode. `run` starts a job now. */
+  mode?: "run" | "configure";
+  /** Changes when another clip is opened, so the language chips reload. */
+  selectionKey?: string;
+  initialSelection?: Partial<Record<AiServiceKey, string[]>>;
+  onSelectionChange?: (selection: Record<AiServiceKey, string[]>) => void;
 }
 
 function formatDuration(sec: number): string {
@@ -88,6 +94,10 @@ export function VodAiPanel({
   onBuyCredits,
   onCancelOrder,
   onClose,
+  mode = "run",
+  selectionKey,
+  initialSelection,
+  onSelectionChange,
 }: VodAiPanelProps) {
   const { t, i18n } = useTranslation("vodAi");
   const numLocale = i18n.language === "es" ? "es-AR" : "en-US";
@@ -143,7 +153,23 @@ export function VodAiPanel({
   );
 
   const [addMode, setAddMode] = useState<Partial<Record<AiServiceKey, boolean>>>({});
-  const [chosen, setChosen] = useState<Partial<Record<AiServiceKey, string[]>>>({});
+  const [chosen, setChosen] = useState<Partial<Record<AiServiceKey, string[]>>>(initialSelection ?? {});
+  const selectionKeyRef = useRef(selectionKey);
+  if (selectionKey !== selectionKeyRef.current) {
+    selectionKeyRef.current = selectionKey;
+    setChosen(initialSelection ?? {});
+  }
+  const onSelectionChangeRef = useRef(onSelectionChange);
+  onSelectionChangeRef.current = onSelectionChange;
+  useEffect(() => {
+    if (mode !== "configure") return;
+    onSelectionChangeRef.current?.({
+      stt: chosen.stt ?? [],
+      article: chosen.article ?? [],
+      subtitles: chosen.subtitles ?? [],
+      dubbing: chosen.dubbing ?? [],
+    });
+  }, [mode, chosen]);
   const [view, setView] = useState<Partial<Record<AiServiceKey, string>>>({});
   const [starting, setStarting] = useState<Partial<Record<AiServiceKey, boolean>>>({});
 
@@ -242,9 +268,10 @@ export function VodAiPanel({
           const activeRuns = serviceRuns.filter((r) => ACTIVE_STATUSES.has(r.status));
           const latestFinished = serviceRuns.find((r) => !ACTIVE_STATUSES.has(r.status));
           const lastError = latestFinished?.status === "failed" ? latestFinished.error || latestFinished.message || "" : "";
-          const isProcessing = activeRuns.length > 0;
-          const isAction = !isProcessing && (Boolean(addMode[service]) || done.length === 0);
-          const isReady = !isProcessing && !isAction;
+          const configure = mode === "configure";
+          const isProcessing = !configure && activeRuns.length > 0;
+          const isAction = configure || (!isProcessing && (Boolean(addMode[service]) || done.length === 0));
+          const isReady = !configure && !isProcessing && !isAction;
 
           const ratePerMin = options?.creditsPerMinute?.[service] ?? 0;
           const perLanguage = Math.ceil((ratePerMin * durationSec) / 60);
@@ -264,16 +291,26 @@ export function VodAiPanel({
             : 0;
           const viewLang = view[service] && done.includes(view[service]!) ? view[service]! : done[0];
 
-          const pill = isReady
-            ? t("box.pill.ready")
-            : isProcessing
-              ? t("box.pill.processing")
-              : !supported && done.length === 0
-                ? t("box.pill.comingSoon")
-                : done.length
-                  ? t("box.pill.addLanguage")
-                  : t("box.pill.notRun");
-          const costLabel = isAction && supported ? t("box.credits", { value: fmt(actCost) }) : isReady && doneCost > 0 ? t("box.creditsUsed", { value: fmt(doneCost) }) : "";
+          const pill = configure
+            ? sel.length > 0
+              ? t("box.pill.configured")
+              : t("box.pill.off")
+            : isReady
+              ? t("box.pill.ready")
+              : isProcessing
+                ? t("box.pill.processing")
+                : !supported && done.length === 0
+                  ? t("box.pill.comingSoon")
+                  : done.length
+                    ? t("box.pill.addLanguage")
+                    : t("box.pill.notRun");
+          const costLabel = configure
+            ? ""
+            : isAction && supported
+              ? t("box.credits", { value: fmt(actCost) })
+              : isReady && doneCost > 0
+                ? t("box.creditsUsed", { value: fmt(doneCost) })
+                : "";
 
           const setSel = (next: string[]) => setChosen((c) => ({ ...c, [service]: next }));
           const run = async () => {
@@ -351,7 +388,7 @@ export function VodAiPanel({
                           {sel.map((l) => `${langLabel(l)} ${fmt(perLanguage)}`).join(" + ")}
                         </div>
                       ) : null}
-                      {sel.length === 0 ? <div className="text-xs text-[#b42328]">{t("box.pickLanguage")}</div> : null}
+                      {!configure && sel.length === 0 ? <div className="text-xs text-[#b42328]">{t("box.pickLanguage")}</div> : null}
                     </>
                   ) : (
                     <div className="text-xs text-[#6b7079]">{t("box.comingSoonHint")}</div>
@@ -371,6 +408,7 @@ export function VodAiPanel({
                       </button>
                     </div>
                   ) : null}
+                  {configure ? null : (
                   <div className="mt-auto flex flex-wrap items-center justify-end gap-2.5 border-t border-[#f0f2f5] pt-2.5">
                     {supported && limiterActive ? (
                       <span className="mr-auto text-[13px] text-[#6b7079]">
@@ -420,6 +458,7 @@ export function VodAiPanel({
                       </button>
                     )}
                   </div>
+                  )}
                 </div>
               ) : null}
 
@@ -467,7 +506,7 @@ export function VodAiPanel({
       </div>
 
       <div className="rounded-b-[10px] border-t border-[#e6e9ee] bg-[#f7f8fa] px-[18px] py-3 text-[13px] text-[#6b7079]">
-        {t("panel.footer")}
+        {t(mode === "configure" ? "panel.footerConfigure" : "panel.footer")}
       </div>
     </section>
   );

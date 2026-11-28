@@ -308,7 +308,11 @@ export async function runVodEncodeJob(opts) {
     });
     startBackendProgressTicker(jobId);
 
-    const wantsPostEncodeStt = (!burnSubs && Boolean(config.openaiApiKey)) || wantsDubbing;
+    // Skip the extra transcript pass when the clip turned speech-to-text, news, and dubbing off.
+    // Omitted flags keep the previous behavior (diarization defaults on).
+    const sttRequested = spec?.transcribeSpeakerDiarization !== false || spec?.transcribeGenerateNews === true;
+    const wantsPostEncodeStt =
+      (!burnSubs && Boolean(config.openaiApiKey) && (sttRequested || wantsDubbing)) || wantsDubbing;
     const encodeProgressCap = burnSubs || wantsPostEncodeStt || wantsDubbing ? 50 : 89;
     const { localPaths, localPath } = await encodeEditorJsonToMp4({
       spec,

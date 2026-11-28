@@ -47,6 +47,7 @@ import {
 } from "@/types/editor";
 import { installEditorConsoleTools } from "@/utils/editor-console-debug";
 import { EditorClipAiModal } from "@/components/editor/editor-clip-ai-modal";
+import { applyClipAiSelection, type ClipAiSelection } from "@/utils/editor-clip-ai-config";
 import {
   buildDefaultSubtitleLocales,
   buildDefaultNewsLocales,
@@ -58,7 +59,7 @@ import {
   clipHasSelectedSubtitleLocales,
   clipSubtitleGenerateEnabled,
 } from "@/utils/editor-subclip-subtitles";
-import { subtitlesConfigFromClip, transcribeRootFromClip } from "@/utils/editor-spec-subtitles";
+import { subtitlesConfigFromClip, transcribeFlagsFromClip, transcribeRootFromClip } from "@/utils/editor-spec-subtitles";
 import { dubbingConfigFromClip, dubbingRootFromClip } from "@/utils/editor-spec-dubbing";
 import {
   clipDubbingEnabled,
@@ -216,17 +217,7 @@ function buildSingleClipEditorStateJson(
   const targetJson = editorSubClipToStateJsonClip(target);
   const rootFromClip = transcribeRootFromClip(target, tenantForSpec);
   const rootDubbing = dubbingRootFromClip(target, tenantForSpec);
-  const rootTranscribe = clipSubtitleGenerateEnabled(target)
-    ? {
-        transcribeSpeakerDiarization: rootFromClip.transcribeSpeakerDiarization,
-        transcribeGenerateNews: rootFromClip.transcribeGenerateNews,
-        transcribeNewsLocales: rootFromClip.transcribeNewsLocales,
-        transcribeInferSpeakerNames: rootFromClip.transcribeInferSpeakerNames,
-      }
-    : {
-        transcribeSpeakerDiarization: clipDubbingEnabled(target),
-        transcribeGenerateNews: false,
-      };
+  const rootTranscribe = transcribeFlagsFromClip(target, tenantForSpec);
 
   return {
     clipUrl: parentClipUrl,
@@ -866,6 +857,13 @@ function VodEditorInner() {
     [clips, aiClipId],
   );
 
+  const handleSaveClipAi = useCallback(
+    (clipId: string, selection: ClipAiSelection) => {
+      setClips((prev) => prev.map((c) => (c.id === clipId ? applyClipAiSelection(c, selection, tenant) : c)));
+    },
+    [tenant],
+  );
+
   const handleSetClipTranscriptNewsGenerate = useCallback(
     (clipId: string, enabled: boolean) => {
       setClips((prev) =>
@@ -1280,12 +1278,9 @@ function VodEditorInner() {
 
       {aiClip ? (
         <EditorClipAiModal
-          vodGuid={(() => {
-            const job = pickLatestVodEncodeJobForEditorClip(vodJobs, aiClip.id);
-            const guid = job?.editorSpec?.__vodGuid;
-            return typeof guid === "string" && guid.trim() ? guid.trim() : null;
-          })()}
+          clip={aiClip}
           onClose={() => setAiClipId(null)}
+          onSave={handleSaveClipAi}
         />
       ) : null}
     </div>
