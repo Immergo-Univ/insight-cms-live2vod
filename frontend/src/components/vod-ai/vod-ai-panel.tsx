@@ -180,6 +180,10 @@ export function VodAiPanel({
   const readyCount = SERVICES.filter((s) => serviceIsEnabled(s) && doneLangs[s].length > 0).length;
   const usedCredits = runs.filter((r) => r.status === "completed").reduce((sum, r) => sum + (r.estimatedCredits || 0), 0);
   const pendingOrders = orders.filter((o) => o.status === "pending");
+  const visibleProcessing = (background?.processing ?? []).filter((service) => doneLangs[service].length === 0);
+  const visibleQueued = (background?.queued ?? []).filter(
+    (service) => doneLangs[service].length === 0 && !visibleProcessing.includes(service),
+  );
 
   const copyText = async (text: string) => {
     try {
@@ -258,7 +262,7 @@ export function VodAiPanel({
         </div>
       ) : null}
 
-      {background && (background.processing.length > 0 || background.failed) ? (
+      {background && (visibleProcessing.length > 0 || visibleQueued.length > 0 || background.failed) ? (
         <div
           className={cx(
             "border-b px-[18px] py-2.5 text-[13px]",
@@ -268,15 +272,20 @@ export function VodAiPanel({
           <p className="m-0 font-semibold">
             {background.failed
               ? t("panel.aiFailed")
-              : t("panel.aiWorking", {
-                  list: background.processing.map((service) => t(`services.${service}.name`)).join(", "),
-                })}
+              : visibleProcessing.length > 0
+                ? t("panel.aiWorking", {
+                    list: visibleProcessing.map((service) => t(`services.${service}.name`)).join(", "),
+                  })
+                : t("panel.aiWaitingEncode", {
+                    list: visibleQueued.map((service) => t(`services.${service}.name`)).join(", "),
+                    progress: Math.round(background.progress || 0),
+                  })}
           </p>
-          {background.message ? <p className="m-0 mt-0.5">{background.message}</p> : null}
-          {background.queued.length > 0 ? (
+          {visibleProcessing.length > 0 && background.message ? <p className="m-0 mt-0.5">{background.message}</p> : null}
+          {visibleProcessing.length > 0 && visibleQueued.length > 0 ? (
             <p className="m-0 mt-0.5">
               {t("panel.aiQueued", {
-                list: background.queued.map((service) => t(`services.${service}.name`)).join(", "),
+                list: visibleQueued.map((service) => t(`services.${service}.name`)).join(", "),
               })}
             </p>
           ) : null}
@@ -498,7 +507,9 @@ export function VodAiPanel({
 
               {bgQueued ? (
                 <div className="flex flex-1 flex-col justify-center px-3.5 pb-4">
-                  <p className="text-[13px] text-[#6b7079]">{t("box.queuedHint")}</p>
+                  <p className="text-[13px] text-[#6b7079]">
+                    {t(background?.processing.length ? "box.queuedHint" : "box.queuedAfterEncode")}
+                  </p>
                 </div>
               ) : null}
 

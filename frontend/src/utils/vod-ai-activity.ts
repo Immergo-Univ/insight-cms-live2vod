@@ -10,6 +10,8 @@ const AI_WORK_PHASES = new Set([
   "dubbing",
 ]);
 
+const ENCODE_STATUSES = new Set(["queued", "processing", "uploading", "cancelling"]);
+
 type AiService = VodAiBackgroundWork["processing"][number];
 
 function orderedFromSpec(spec: EditorStateJson | null | undefined): AiService[] {
@@ -17,7 +19,9 @@ function orderedFromSpec(spec: EditorStateJson | null | undefined): AiService[] 
   const subtitleLangs = Array.isArray(spec.subtitleLanguages) ? spec.subtitleLanguages.filter(Boolean) : [];
   const news = spec.transcribeGenerateNews === true;
   const dubbing = (spec.dubbingLanguages?.length ?? 0) > 0 || spec.clips?.some((clip) => clip.dubbing?.enabled === true) === true;
-  const stt = spec.transcribeSpeakerDiarization !== false && (subtitleLangs.length > 0 || news || dubbing);
+  const stt =
+    spec.transcribeSpeakerDiarization !== false &&
+    (subtitleLangs.length > 0 || news || dubbing || spec.transcribeSpeakerDiarization === true);
   const services: AiService[] = [];
   if (stt) services.push("stt");
   if (subtitleLangs.length > 0 || spec.clips?.some((clip) => clip.subtitles?.enabled === true)) services.push("subtitles");
@@ -41,16 +45,21 @@ function servicesForPhase(phase: string, ordered: AiService[]): { processing: Ai
   return { processing, queued: processing.length > 0 ? ordered.filter((service) => !processing.includes(service)) : [] };
 }
 
-/** What the encode job is still producing after (or during) the video encode. */
+/** What the encode job is still producing, including AI that waits until the video encode finishes. */
 export function aiBackgroundFromEncodeJob(job: VodJobRecord | null | undefined): VodAiBackgroundWork | null {
   if (!job) return null;
   const phase = String(job.phase || "");
   const ordered = orderedFromSpec(job.editorSpec);
   const phaseActive = AI_WORK_PHASES.has(phase);
-  const { processing, queued } = phaseActive ? servicesForPhase(phase, ordered) : { processing: [], queued: [] };
-  if (processing.length === 0 && phase !== "ai_failed") return null;
+  const encodeRunning = ENCODE_STATUSES.has(job.status) && !phaseActive && phase !== "ai_failed";
+  const { processing, queued } = phaseActive
+    ? servicesForPhase(phase, ordered)
+    : encodeRunning
+      ? { processing: [], queued: ordered }
+      : { processing: [], queued: [] };
+  if (processing.length === 0 && queued.length === 0 && phase !== "ai_failed") return null;
   return {
-    active: processing.length > 0,
+    active: processing.length > 0 || queued.length > 0,
     failed: phase === "ai_failed",
     phase,
     message: job.message || "",

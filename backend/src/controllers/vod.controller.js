@@ -73,7 +73,9 @@ function orderedAiServices(spec) {
   }
   const news = spec.transcribeGenerateNews === true;
   const dubbing = anyDubbingEnabled(spec);
-  const stt = spec.transcribeSpeakerDiarization !== false && (subtitleLangs.length > 0 || news || dubbing);
+  const stt =
+    spec.transcribeSpeakerDiarization !== false &&
+    (subtitleLangs.length > 0 || news || dubbing || spec.transcribeSpeakerDiarization === true);
   /** @type {Array<"stt"|"article"|"subtitles"|"dubbing">} */
   const services = [];
   if (stt) services.push("stt");
@@ -104,22 +106,30 @@ function servicesForAiPhase(phase, ordered) {
   return { processing, queued };
 }
 
+const ENCODE_STATUSES = new Set(["queued", "processing", "uploading", "cancelling"]);
+
 /**
+ * Ordered AI stays visible from the moment the encode is queued, not only once STT starts.
  * @param {import("../services/vod-jobs.store.js").VodJob} job
  */
 function aiWorkForJob(job) {
   const phase = String(job.phase || "");
   const ordered = orderedAiServices(job.editorSpec);
   const phaseActive = AI_WORK_PHASES.has(phase);
-  const { processing, queued } = phaseActive ? servicesForAiPhase(phase, ordered) : { processing: [], queued: [] };
+  const encodeRunning = ENCODE_STATUSES.has(String(job.status || "")) && !phaseActive && phase !== "ai_failed";
+  const { processing, queued } = phaseActive
+    ? servicesForAiPhase(phase, ordered)
+    : encodeRunning
+      ? { processing: [], queued: ordered }
+      : { processing: [], queued: [] };
   return {
-    active: processing.length > 0,
+    active: processing.length > 0 || queued.length > 0,
     failed: phase === "ai_failed",
     phase,
     message: typeof job.message === "string" ? job.message : "",
     progress: Number(job.progress) || 0,
     processing,
-    queued: processing.length > 0 ? queued : [],
+    queued,
     ordered,
   };
 }
@@ -131,7 +141,7 @@ function aiWorkForJob(job) {
  */
 function jobAiWatch(job, vod) {
   if (!job) return false;
-  const work = aiWorkForJob(job);
+  const work = aiWorkForJob(job, vod);
   if (work.active || work.failed) return true;
   const updated = Date.parse(job.updatedAt || job.createdAt || "");
   if (!Number.isFinite(updated) || Date.now() - updated > 20 * 60 * 1000) return false;
@@ -153,7 +163,7 @@ function jobAiWatch(job, vod) {
  */
 function jobSummaryForAiPage(job, vod) {
   if (!job) return null;
-  const work = aiWorkForJob(job);
+  const work = aiWorkForJob(job, vod);
   return {
     id: job.id,
     status: job.status,
