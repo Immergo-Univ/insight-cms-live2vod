@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { BuyCreditsModal } from "@/components/vod-ai/vod-ai-buy-credits-modal";
 import { VodAiEditorModal, type VodAiEditorKind } from "@/components/vod-ai/vod-ai-editor-modal";
 import { VodAiPanel } from "@/components/vod-ai/vod-ai-panel";
-import type { VodAiClipSetup } from "@/components/vod-ai/vod-ai-clip-setup";
 import {
   cancelCreditOrder,
   fetchAiCredits,
@@ -36,14 +35,7 @@ function needsPolling(run: AiRun): boolean {
   return false;
 }
 
-export function VodAiWorkspace({
-  vodGuid,
-  clipSetup,
-}: {
-  vodGuid: string;
-  /** Encode-time checks. Only the clip modal passes this. */
-  clipSetup?: VodAiClipSetup;
-}) {
+export function VodAiWorkspace({ vodGuid, onClose }: { vodGuid: string; onClose?: () => void }) {
   const { t } = useTranslation("vodAi");
   const tenantId = httpClient.getTenantId();
 
@@ -257,7 +249,7 @@ export function VodAiWorkspace({
               onOpenEditor={(kind, locale) => setEditor({ kind, locale })}
               onBuyCredits={(needed, serviceName) => setBuy({ needed, serviceName })}
               onCancelOrder={(o) => void handleCancelOrder(o)}
-              clipSetup={clipSetup}
+              onClose={onClose}
             />
             <VodAiEditorModal
               kind={editor?.kind ?? null}

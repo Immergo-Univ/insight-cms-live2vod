@@ -66,7 +66,6 @@ import { EditorClipAiModal } from "@/components/editor/editor-clip-ai-modal";
 import {
   buildDefaultSubtitleLocales,
   buildDefaultNewsLocales,
-  selectedSubtitleLanguageCodes,
 } from "@/utils/tenant-subtitle-defaults";
 import {
   applyTranscriptNewsGenerateOff,
@@ -74,7 +73,6 @@ import {
   clipBurnInEnabled,
   clipHasSelectedSubtitleLocales,
   clipSubtitleGenerateEnabled,
-  reconcileBurnInAfterLocaleChange,
 } from "@/utils/editor-subclip-subtitles";
 import { subtitlesConfigFromClip, transcribeRootFromClip } from "@/utils/editor-spec-subtitles";
 import { dubbingConfigFromClip, dubbingRootFromClip } from "@/utils/editor-spec-dubbing";
@@ -85,10 +83,8 @@ import {
 import {
   buildDefaultDubbingLocales,
   defaultDubbingSourceLanguage,
-  selectedDubbingLanguageCodes,
   tenantDubbingEnabled,
 } from "@/utils/tenant-dubbing-defaults";
-import type { WhisperLanguageCode } from "@/types/editor-whisper-languages";
 
 /** Default length for a manually inserted ad slot (seconds). */
 const DEFAULT_NEW_AD_DURATION_SEC = 30;
@@ -1445,68 +1441,6 @@ export function EditorPage() {
     [clips, aiClipId],
   );
 
-  const handleSaveSubtitleGenerate = useCallback(
-    (clipId: string, payload: { generateEnabled: boolean; subtitleLocales: Record<string, boolean> }) => {
-      setClips((prev) =>
-        prev.map((c) => {
-          if (c.id !== clipId) return c;
-          if (!payload.generateEnabled || selectedSubtitleLanguageCodes(payload.subtitleLocales).length === 0) {
-            return {
-              ...c,
-              subtitleGenerateEnabled: false,
-              subtitleMode: false,
-              burnInEnabled: false,
-              ...applyTranscriptNewsGenerateOff(tenant),
-            };
-          }
-          const merged = reconcileBurnInAfterLocaleChange(c, payload.subtitleLocales);
-          return {
-            ...c,
-            subtitleGenerateEnabled: true,
-            subtitleMode: true,
-            subtitleLocales: merged.subtitleLocales,
-            burnInEnabled: merged.burnInEnabled,
-            subtitleSettings: merged.subtitleSettings,
-          };
-        }),
-      );
-    },
-    [tenant],
-  );
-
-  const handleSaveDubbing = useCallback(
-    (
-      clipId: string,
-      payload: {
-        dubbingEnabled: boolean;
-        sourceLanguage: WhisperLanguageCode;
-        dubbingLocales: Record<string, boolean>;
-      },
-    ) => {
-      setClips((prev) =>
-        prev.map((c) => {
-          if (c.id !== clipId) return c;
-          const selected = selectedDubbingLanguageCodes(payload.dubbingLocales);
-          if (!payload.dubbingEnabled || selected.length === 0) {
-            return {
-              ...c,
-              dubbingEnabled: false,
-              dubbingSourceLanguage: payload.sourceLanguage,
-              dubbingLocales: payload.dubbingLocales,
-            };
-          }
-          return {
-            ...c,
-            dubbingEnabled: true,
-            dubbingSourceLanguage: payload.sourceLanguage,
-            dubbingLocales: payload.dubbingLocales,
-          };
-        }),
-      );
-    },
-    [],
-  );
-
   const handleSetClipTranscriptNewsGenerate = useCallback(
     (clipId: string, enabled: boolean) => {
       setClips((prev) =>
@@ -1521,22 +1455,6 @@ export function EditorPage() {
       );
     },
     [tenant, tenantDefaultSubtitleSettings],
-  );
-
-  const handleSaveSubtitleBurn = useCallback(
-    (clipId: string, payload: { burnInEnabled: boolean; burnInLanguage: string; settings: EditorSubtitleSettings }) => {
-      setClips((prev) =>
-        prev.map((c) => {
-          if (c.id !== clipId) return c;
-          return {
-            ...c,
-            burnInEnabled: payload.burnInEnabled,
-            subtitleSettings: normalizeEditorSubtitleSettings(payload.settings),
-          };
-        }),
-      );
-    },
-    [],
   );
 
   const handleUpdateClipNewsLocales = useCallback(
@@ -2002,18 +1920,12 @@ export function EditorPage() {
 
       {aiClip ? (
         <EditorClipAiModal
-          clip={aiClip}
           vodGuid={(() => {
             const job = pickLatestVodEncodeJobForEditorClip(vodJobs, aiClip.id);
             const guid = job?.editorSpec?.__vodGuid;
             return typeof guid === "string" && guid.trim() ? guid.trim() : null;
           })()}
           onClose={() => setAiClipId(null)}
-          onSetTranscriptNews={handleSetClipTranscriptNewsGenerate}
-          onNewsLocales={handleUpdateClipNewsLocales}
-          onSaveSubtitles={handleSaveSubtitleGenerate}
-          onSaveBurn={handleSaveSubtitleBurn}
-          onSaveDubbing={handleSaveDubbing}
         />
       ) : null}
     </div>

@@ -68,6 +68,7 @@
     "loadingPreview": "Loading preview…",
     "runStarted": "{{service}} started",
     "runFailed": "Could not start {{service}}",
+    "needsEncode": "Encode the clip before running {{service}}",
     "runCompleted": "{{service}} is ready"
   },
   "clipSetup": {

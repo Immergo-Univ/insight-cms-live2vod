@@ -14,7 +14,6 @@ import { whisperLanguageLabel } from "@/types/editor-whisper-languages";
 import { rebuildTranscriptPreviewText } from "@/utils/transcript-diarization";
 import { cx } from "@/utils/cx";
 import type { VodAiEditorKind } from "./vod-ai-editor-modal";
-import { VodAiClipSetupFields, type VodAiClipSetup } from "./vod-ai-clip-setup";
 import { SparkleIcon } from "./vod-ai-icons";
 
 const SERVICES: AiServiceKey[] = ["stt", "subtitles", "article", "dubbing"];
@@ -37,10 +36,8 @@ export interface VodAiPanelProps {
   onOpenEditor: (kind: VodAiEditorKind, locale: string) => void;
   onBuyCredits: (neededCredits: number, serviceName: string) => void;
   onCancelOrder: (order: CreditOrder) => void;
-  /** Encode-time checks for a Live2VOD clip. Omitted on the standalone VOD page. */
-  clipSetup?: VodAiClipSetup;
-  /** When false, hide Run / results (clip has no VOD yet). */
-  canRun?: boolean;
+  /** Shown only when this panel is opened as a dialog (clip AI). The VOD page leaves it unset. */
+  onClose?: () => void;
 }
 
 function formatDuration(sec: number): string {
@@ -90,8 +87,7 @@ export function VodAiPanel({
   onOpenEditor,
   onBuyCredits,
   onCancelOrder,
-  clipSetup,
-  canRun = true,
+  onClose,
 }: VodAiPanelProps) {
   const { t, i18n } = useTranslation("vodAi");
   const numLocale = i18n.language === "es" ? "es-AR" : "en-US";
@@ -200,6 +196,16 @@ export function VodAiPanel({
             {t("panel.buyCredits")}
           </button>
         ) : null}
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("editor.close")}
+            className="px-1 text-2xl leading-none text-[#8a93a3] hover:text-[#2f3237]"
+          >
+            ×
+          </button>
+        ) : null}
       </div>
 
       {pendingOrders.length > 0 ? (
@@ -295,9 +301,8 @@ export function VodAiPanel({
                 </span>
                 <span className="ml-auto font-bold">{costLabel}</span>
               </div>
-              {clipSetup ? <VodAiClipSetupFields service={service} setup={clipSetup} /> : null}
 
-              {canRun && isAction ? (
+              {isAction ? (
                 <div className="flex flex-1 flex-col gap-2.5 px-3.5 pb-3.5">
                   <div className="text-[13px] text-[#6b7079]">
                     {t(`services.${service}.desc`)}
@@ -418,7 +423,7 @@ export function VodAiPanel({
                 </div>
               ) : null}
 
-              {canRun && isProcessing ? (
+              {isProcessing ? (
                 <div className="flex flex-1 flex-col justify-center gap-2.5 px-3.5 pb-4">
                   <div className="text-[13px] text-[#6b7079]">
                     {t("box.processingHint", { list: pendingLangs.map(langLabel).join(", ") })}
@@ -440,7 +445,7 @@ export function VodAiPanel({
                 </div>
               ) : null}
 
-              {canRun && isReady && viewLang ? (
+              {isReady && viewLang ? (
                 <ReadyBody
                   service={service}
                   name={name}
