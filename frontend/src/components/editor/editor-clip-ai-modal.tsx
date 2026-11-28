@@ -10,7 +10,9 @@ import { cancelCreditOrder, fetchAiCredits } from "@/services/ai-credits.service
 import type { AiCreditsResponse, AiRunOptions, CreditOrder } from "@/types/ai-credits";
 import type { EditorSubClip } from "@/types/editor";
 import type { InsightVodDocument } from "@/types/insight-vod";
+import type { VodJobRecord } from "@/types/vod-job";
 import { clipAiSelectionFromClip, type ClipAiSelection } from "@/utils/editor-clip-ai-config";
+import { aiBackgroundFromEncodeJob } from "@/utils/vod-ai-activity";
 import { tenantAvailableDubbingLanguages, tenantDubbingEnabled } from "@/utils/tenant-dubbing-defaults";
 import { tenantAvailableLanguages, tenantNewsButtonEnabled } from "@/utils/tenant-subtitle-defaults";
 
@@ -41,11 +43,12 @@ function optionsFromTenant(
 
 interface EditorClipAiModalProps {
   clip: EditorSubClip;
+  encodeJob?: VodJobRecord | null;
   onClose: () => void;
   onSave: (clipId: string, selection: ClipAiSelection) => void;
 }
 
-function EditorClipAiModalBody({ clip, onClose, onSave }: EditorClipAiModalProps) {
+function EditorClipAiModalBody({ clip, encodeJob, onClose, onSave }: EditorClipAiModalProps) {
   const { t } = useTranslation("vodAi");
   const { tenant } = useTenantSettings();
   const [creditsData, setCreditsData] = useState<AiCreditsResponse | null>(null);
@@ -107,6 +110,7 @@ function EditorClipAiModalBody({ clip, onClose, onSave }: EditorClipAiModalProps
               onBuyCredits={(needed, serviceName) => setBuy({ needed, serviceName })}
               onCancelOrder={(order) => void onCancelOrder(order)}
               onClose={onClose}
+              background={aiBackgroundFromEncodeJob(encodeJob)}
             />
             <div className="mt-3 flex justify-end">
               <button

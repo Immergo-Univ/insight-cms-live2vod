@@ -9,7 +9,7 @@ import type {
   CreditOrder,
   TenantCreditState,
 } from "@/types/ai-credits";
-import type { InsightVodContentItem, InsightVodDocument } from "@/types/insight-vod";
+import type { InsightVodContentItem, InsightVodDocument, VodAiBackgroundWork } from "@/types/insight-vod";
 import { whisperLanguageLabel } from "@/types/editor-whisper-languages";
 import { rebuildTranscriptPreviewText } from "@/utils/transcript-diarization";
 import { cx } from "@/utils/cx";
@@ -44,6 +44,8 @@ export interface VodAiPanelProps {
   selectionKey?: string;
   initialSelection?: Partial<Record<AiServiceKey, string[]>>;
   onSelectionChange?: (selection: Record<AiServiceKey, string[]>) => void;
+  /** Encode-job AI that is still running after the video is published. */
+  background?: VodAiBackgroundWork | null;
 }
 
 function formatDuration(sec: number): string {
@@ -98,6 +100,7 @@ export function VodAiPanel({
   selectionKey,
   initialSelection,
   onSelectionChange,
+  background,
 }: VodAiPanelProps) {
   const { t, i18n } = useTranslation("vodAi");
   const numLocale = i18n.language === "es" ? "es-AR" : "en-US";
@@ -255,6 +258,31 @@ export function VodAiPanel({
         </div>
       ) : null}
 
+      {background && (background.processing.length > 0 || background.failed) ? (
+        <div
+          className={cx(
+            "border-b px-[18px] py-2.5 text-[13px]",
+            background.failed ? "border-[#f3d0d0] bg-[#fef3f2] text-[#b42328]" : "border-[#d7e6f8] bg-[#eef6fc] text-[#1f4b6b]",
+          )}
+        >
+          <p className="m-0 font-semibold">
+            {background.failed
+              ? t("panel.aiFailed")
+              : t("panel.aiWorking", {
+                  list: background.processing.map((service) => t(`services.${service}.name`)).join(", "),
+                })}
+          </p>
+          {background.message ? <p className="m-0 mt-0.5">{background.message}</p> : null}
+          {background.queued.length > 0 ? (
+            <p className="m-0 mt-0.5">
+              {t("panel.aiQueued", {
+                list: background.queued.map((service) => t(`services.${service}.name`)).join(", "),
+              })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 content-start gap-3 p-[18px] lg:grid-cols-2">
         {SERVICES.map((service) => {
           if (options?.enabled && options.enabled[service] === false) {
@@ -269,9 +297,11 @@ export function VodAiPanel({
           const latestFinished = serviceRuns.find((r) => !ACTIVE_STATUSES.has(r.status));
           const lastError = latestFinished?.status === "failed" ? latestFinished.error || latestFinished.message || "" : "";
           const configure = mode === "configure";
-          const isProcessing = !configure && activeRuns.length > 0;
-          const isAction = configure || (!isProcessing && (Boolean(addMode[service]) || done.length === 0));
-          const isReady = !configure && !isProcessing && !isAction;
+          const bgProcessing = background?.processing.includes(service) === true && done.length === 0;
+          const bgQueued = background?.queued.includes(service) === true && done.length === 0 && !bgProcessing;
+          const isProcessing = bgProcessing || (!configure && activeRuns.length > 0);
+          const isAction = !isProcessing && !bgQueued && (configure || (!isProcessing && (Boolean(addMode[service]) || done.length === 0)));
+          const isReady = !configure && !isProcessing && !bgQueued && !isAction;
 
           const ratePerMin = options?.creditsPerMinute?.[service] ?? 0;
           const perLanguage = Math.ceil((ratePerMin * durationSec) / 60);
@@ -291,11 +321,15 @@ export function VodAiPanel({
             : 0;
           const viewLang = view[service] && done.includes(view[service]!) ? view[service]! : done[0];
 
-          const pill = configure
-            ? sel.length > 0
-              ? t("box.pill.configured")
-              : t("box.pill.off")
-            : isReady
+          const pill = isProcessing
+            ? t("box.pill.processing")
+            : bgQueued
+              ? t("box.pill.queued")
+              : configure
+                ? sel.length > 0
+                  ? t("box.pill.configured")
+                  : t("box.pill.off")
+                : isReady
               ? t("box.pill.ready")
               : isProcessing
                 ? t("box.pill.processing")
@@ -462,10 +496,18 @@ export function VodAiPanel({
                 </div>
               ) : null}
 
+              {bgQueued ? (
+                <div className="flex flex-1 flex-col justify-center px-3.5 pb-4">
+                  <p className="text-[13px] text-[#6b7079]">{t("box.queuedHint")}</p>
+                </div>
+              ) : null}
+
               {isProcessing ? (
                 <div className="flex flex-1 flex-col justify-center gap-2.5 px-3.5 pb-4">
                   <div className="text-[13px] text-[#6b7079]">
-                    {t("box.processingHint", { list: pendingLangs.map(langLabel).join(", ") })}
+                    {bgProcessing
+                      ? background?.message || t("box.processingService", { service: name })
+                      : t("box.processingHint", { list: pendingLangs.map(langLabel).join(", ") })}
                   </div>
                   {done.length > 0 ? (
                     <div className="text-[13px] text-[#0b7a47]">
@@ -477,9 +519,19 @@ export function VodAiPanel({
                   ) : null}
                   <div className="flex items-center gap-3">
                     <div className="h-1.5 flex-1 overflow-hidden rounded-md bg-[#eef0f3]">
-                      <div className="h-full bg-[#2a9fd6] transition-[width] duration-500" style={{ width: `${Math.max(3, progress)}%` }} />
+                      <div
+                        className={cx(
+                          "h-full bg-[#2a9fd6] transition-[width] duration-500",
+                          bgProcessing && (background?.progress ?? 0) >= 99 && "animate-pulse",
+                        )}
+                        style={{
+                          width: `${Math.max(8, bgProcessing ? Math.min(background?.progress || 100, 100) : progress)}%`,
+                        }}
+                      />
                     </div>
-                    <span className="text-[13px] text-[#6b7079]">{progress}%</span>
+                    {bgProcessing && (background?.progress ?? 0) >= 99 ? null : (
+                      <span className="text-[13px] text-[#6b7079]">{bgProcessing ? background?.progress ?? 0 : progress}%</span>
+                    )}
                   </div>
                 </div>
               ) : null}

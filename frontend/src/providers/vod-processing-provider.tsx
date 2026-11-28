@@ -12,6 +12,14 @@ import { useLocation } from "react-router";
 import { fetchVodJobs } from "@/services/vod.service";
 import type { VodJobRecord } from "@/types/vod-job";
 
+const AI_WORK_PHASES = new Set([
+  "transcribing",
+  "extracting_audio",
+  "burning_subtitles",
+  "generating_news",
+  "dubbing",
+]);
+
 function isActiveStatus(status: VodJobRecord["status"]): boolean {
   return (
     status === "queued" ||
@@ -19,6 +27,11 @@ function isActiveStatus(status: VodJobRecord["status"]): boolean {
     status === "uploading" ||
     status === "cancelling"
   );
+}
+
+/** Encode can already be completed while post-encode AI is still reporting phases. */
+function jobNeedsRefresh(job: VodJobRecord): boolean {
+  return isActiveStatus(job.status) || AI_WORK_PHASES.has(job.phase);
 }
 
 function mergeJobMap(prev: Map<string, VodJobRecord>, job: VodJobRecord): Map<string, VodJobRecord> {
@@ -117,7 +130,7 @@ export function VodProcessingProvider({ children }: PropsWithChildren) {
   }, [jobMap]);
 
   const activeCount = useMemo(
-    () => jobs.filter((j) => isActiveStatus(j.status)).length,
+    () => jobs.filter((j) => jobNeedsRefresh(j)).length,
     [jobs],
   );
 

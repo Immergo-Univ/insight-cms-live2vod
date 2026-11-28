@@ -1899,6 +1899,7 @@ export function EditorPage() {
       {aiClip ? (
         <EditorClipAiModal
           clip={aiClip}
+          encodeJob={pickLatestVodEncodeJobForEditorClip(vodJobs, aiClip.id) ?? null}
           onClose={() => setAiClipId(null)}
           onSave={handleSaveClipAi}
         />

@@ -43,23 +43,139 @@ function specRequestsAi(spec) {
   return false;
 }
 
+const AI_WORK_PHASES = new Set([
+  "transcribing",
+  "extracting_audio",
+  "burning_subtitles",
+  "generating_news",
+  "dubbing",
+]);
+
+/**
+ * Services this encode spec asked the post-encode pipeline to produce.
+ * @param {object | null | undefined} spec
+ * @returns {Array<"stt"|"article"|"subtitles"|"dubbing">}
+ */
+function orderedAiServices(spec) {
+  if (!spec || typeof spec !== "object") return [];
+  /** @type {string[]} */
+  const subtitleLangs = Array.isArray(spec.subtitleLanguages)
+    ? spec.subtitleLanguages.map((code) => String(code || "").trim()).filter(Boolean)
+    : [];
+  if (subtitleLangs.length === 0 && Array.isArray(spec.clips)) {
+    for (const clip of spec.clips) {
+      const locales = clip?.subtitles?.subtitleLocales;
+      if (!locales || typeof locales !== "object") continue;
+      for (const [code, on] of Object.entries(locales)) {
+        if (on === true && code) subtitleLangs.push(code);
+      }
+    }
+  }
+  const news = spec.transcribeGenerateNews === true;
+  const dubbing = anyDubbingEnabled(spec);
+  const stt = spec.transcribeSpeakerDiarization !== false && (subtitleLangs.length > 0 || news || dubbing);
+  /** @type {Array<"stt"|"article"|"subtitles"|"dubbing">} */
+  const services = [];
+  if (stt) services.push("stt");
+  if (subtitleLangs.length > 0 || (spec.subtitles && spec.subtitles.enabled === true)) services.push("subtitles");
+  if (news) services.push("article");
+  if (dubbing) services.push("dubbing");
+  return services;
+}
+
+/**
+ * @param {string} phase
+ * @param {Array<"stt"|"article"|"subtitles"|"dubbing">} ordered
+ */
+function servicesForAiPhase(phase, ordered) {
+  const want = new Set(ordered);
+  /** @type {Array<"stt"|"article"|"subtitles"|"dubbing">} */
+  const processing = [];
+  if (phase === "transcribing" || phase === "extracting_audio" || phase === "burning_subtitles") {
+    if (want.has("stt")) processing.push("stt");
+    if (want.has("subtitles")) processing.push("subtitles");
+  } else if (phase === "generating_news") {
+    if (want.has("article")) processing.push("article");
+    if (want.has("stt")) processing.push("stt");
+  } else if (phase === "dubbing") {
+    if (want.has("dubbing")) processing.push("dubbing");
+  }
+  const queued = ordered.filter((service) => !processing.includes(service));
+  return { processing, queued };
+}
+
+/**
+ * @param {import("../services/vod-jobs.store.js").VodJob} job
+ */
+function aiWorkForJob(job) {
+  const phase = String(job.phase || "");
+  const ordered = orderedAiServices(job.editorSpec);
+  const phaseActive = AI_WORK_PHASES.has(phase);
+  const { processing, queued } = phaseActive ? servicesForAiPhase(phase, ordered) : { processing: [], queued: [] };
+  return {
+    active: processing.length > 0,
+    failed: phase === "ai_failed",
+    phase,
+    message: typeof job.message === "string" ? job.message : "",
+    progress: Number(job.progress) || 0,
+    processing,
+    queued: processing.length > 0 ? queued : [],
+    ordered,
+  };
+}
+
+/**
+ * Keep polling after encode while ordered AI output is still missing.
+ * @param {import("../services/vod-jobs.store.js").VodJob | null | undefined} job
+ * @param {object | null | undefined} vod
+ */
+function jobAiWatch(job, vod) {
+  if (!job) return false;
+  const work = aiWorkForJob(job);
+  if (work.active || work.failed) return true;
+  const updated = Date.parse(job.updatedAt || job.createdAt || "");
+  if (!Number.isFinite(updated) || Date.now() - updated > 20 * 60 * 1000) return false;
+  if (job.status !== "completed") return false;
+  const content = Array.isArray(vod?.content) ? vod.content : [];
+  const hasSubtitles = content.some((item) =>
+    (item?.assetTypes || []).some((type) => /subtitle/i.test(String(type))),
+  );
+  if (work.ordered.includes("stt") && !(Array.isArray(vod?.transcript) && vod.transcript.length > 0)) return true;
+  if (work.ordered.includes("article") && !(Array.isArray(vod?.news) && vod.news.length > 0)) return true;
+  if (work.ordered.includes("subtitles") && !hasSubtitles) return true;
+  return false;
+}
+
 /**
  * Minimal job metadata for the AI VOD page (never the source of truth for news/transcript).
  * @param {import("../services/vod-jobs.store.js").VodJob | null | undefined} job
+ * @param {object | null | undefined} [vod]
  */
-function jobSummaryForAiPage(job) {
+function jobSummaryForAiPage(job, vod) {
   if (!job) return null;
+  const work = aiWorkForJob(job);
   return {
     id: job.id,
     status: job.status,
     progress: job.progress,
     phase: job.phase,
+    message: typeof job.message === "string" ? job.message : null,
     jobKind: job.jobKind ?? null,
     editorClipId: job.editorClipId ?? null,
     vodGuid: resolveJobVodGuid(job) || null,
     outputUrl: job.outputUrl ?? null,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt ?? null,
+    ai: {
+      active: work.active,
+      failed: work.failed,
+      phase: work.phase,
+      message: work.message,
+      progress: work.progress,
+      processing: work.processing,
+      queued: work.queued,
+    },
+    aiWatch: jobAiWatch(job, vod),
   };
 }
 
@@ -151,7 +267,7 @@ vodRouter.get("/by-guid/:vodGuid", async (req, res) => {
     const job = await findJobByVodGuid(tenantId, vodGuid);
     res.json({
       vod,
-      job: jobSummaryForAiPage(job),
+      job: jobSummaryForAiPage(job, vod),
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
@@ -223,7 +339,7 @@ vodRouter.patch("/by-guid/:vodGuid", async (req, res) => {
           error: "Insight updated but Live2VOD job sync failed",
           detail: postgresSyncError,
           vod,
-          job: jobSummaryForAiPage(job),
+          job: jobSummaryForAiPage(job, vod),
         });
       }
     }
@@ -231,7 +347,7 @@ vodRouter.patch("/by-guid/:vodGuid", async (req, res) => {
     res.json({
       ok: true,
       vod,
-      job: jobSummaryForAiPage(refreshedJob),
+      job: jobSummaryForAiPage(refreshedJob, vod),
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

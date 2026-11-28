@@ -121,22 +121,26 @@ export function VodAiWorkspace({ vodGuid, onClose }: { vodGuid: string; onClose?
     void load();
   }, [load]);
 
-  const shouldPoll = useMemo(() => runs.some(needsPolling), [runs]);
+  const shouldPoll = useMemo(
+    () => runs.some(needsPolling) || job?.aiWatch === true || job?.ai?.active === true,
+    [runs, job],
+  );
 
   useEffect(() => {
     if (!shouldPoll || !vodGuid) return;
     const timer = window.setInterval(async () => {
       const next = await loadRuns();
-      if (!next) return;
-      const prev = runStateRef.current;
-      const finished = next.filter((r) => {
-        const before = prev.get(r.id);
-        const now = `${r.status}:${r.synced ? 1 : 0}`;
-        return before !== undefined && before !== now && !ACTIVE_STATUSES.has(r.status);
-      });
-      setRuns(next);
-      rememberRuns(next);
-      if (finished.length === 0) return;
+      const finished = next
+        ? next.filter((r) => {
+            const before = runStateRef.current.get(r.id);
+            const now = `${r.status}:${r.synced ? 1 : 0}`;
+            return before !== undefined && before !== now && !ACTIVE_STATUSES.has(r.status);
+          })
+        : [];
+      if (next) {
+        setRuns(next);
+        rememberRuns(next);
+      }
       for (const r of finished) {
         const service = t(`services.${r.service}.name`);
         if (r.status === "completed" && r.synced) toast.success(t("box.runCompleted", { service }));
@@ -250,6 +254,7 @@ export function VodAiWorkspace({ vodGuid, onClose }: { vodGuid: string; onClose?
               onBuyCredits={(needed, serviceName) => setBuy({ needed, serviceName })}
               onCancelOrder={(o) => void handleCancelOrder(o)}
               onClose={onClose}
+              background={job?.ai}
             />
             <VodAiEditorModal
               kind={editor?.kind ?? null}

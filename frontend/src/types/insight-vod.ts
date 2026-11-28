@@ -68,18 +68,33 @@ export interface InsightVodDocument {
   [key: string]: unknown;
 }
 
+/** Post-encode AI still running on the encode job (not an AI-page Run). */
+export interface VodAiBackgroundWork {
+  active: boolean;
+  failed: boolean;
+  phase: string;
+  message: string;
+  progress: number;
+  processing: Array<"stt" | "article" | "subtitles" | "dubbing">;
+  queued: Array<"stt" | "article" | "subtitles" | "dubbing">;
+}
+
 /** Linked Live2VOD job summary (not source of truth for AI fields). */
 export interface VodAiJobSummary {
   id: string;
   status: string;
   progress: number;
   phase: string;
+  message?: string | null;
   jobKind?: string | null;
   editorClipId?: string | null;
   vodGuid?: string | null;
   outputUrl?: string | null;
   createdAt: string;
   updatedAt?: string | null;
+  ai?: VodAiBackgroundWork | null;
+  /** Poll until ordered AI output lands or this window closes. */
+  aiWatch?: boolean;
 }
 
 export interface VodAiPageResponse {
