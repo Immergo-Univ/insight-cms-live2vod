@@ -107,21 +107,81 @@ function servicesForAiPhase(phase, ordered) {
 }
 
 const ENCODE_STATUSES = new Set(["queued", "processing", "uploading", "cancelling"]);
+/** Immergo leaves phase at "encoding" after it marks the job completed, before AI is reported. */
+const WAITING_PHASES = new Set(["queued", "encoding", "uploading"]);
+const AI_WAIT_MS = 45 * 60 * 1000;
 
 /**
- * Ordered AI stays visible from the moment the encode is queued, not only once STT starts.
- * @param {import("../services/vod-jobs.store.js").VodJob} job
+ * The AI page must not treat a reserved subtitle row as a finished file.
+ * Those rows are inserted with `status: "pending"` and a future URL before the VTT exists.
+ * @param {object | null | undefined} vod
  */
-function aiWorkForJob(job) {
+function vodForAiPage(vod) {
+  if (!vod || typeof vod !== "object" || !Array.isArray(vod.content)) return vod;
+  const content = vod.content.filter((item) => {
+    if (!item || item.status !== "pending") return true;
+    const types = Array.isArray(item.assetTypes) ? item.assetTypes : [];
+    return !types.some((type) => /subtitle/i.test(String(type)));
+  });
+  if (content.length === vod.content.length) return vod;
+  return { ...vod, content };
+}
+
+/**
+ * Real AI output already on the Insight VOD. Subtitle rows inserted with the VOD stay `pending`
+ * until the VTT file exists.
+ * @param {object | null | undefined} vod
+ * @returns {Set<string>}
+ */
+function finishedAiServices(vod) {
+  const done = new Set();
+  if (!vod) return done;
+  if (Array.isArray(vod.transcript) && vod.transcript.some((row) => row && (row.text || row.languageCode))) done.add("stt");
+  if (Array.isArray(vod.news) && vod.news.some((row) => row && row.languageCode)) done.add("article");
+  const content = Array.isArray(vod.content) ? vod.content : [];
+  const readySubs = content.some((item) => {
+    if (!item || item.status === "pending") return false;
+    const types = Array.isArray(item.assetTypes) ? item.assetTypes : [];
+    return types.some((type) => /subtitle/i.test(String(type))) && item.downloadUrl;
+  });
+  if (readySubs) done.add("subtitles");
+  return done;
+}
+
+/**
+ * Ordered AI stays visible from encode start until the output lands or the wait window closes.
+ * @param {import("../services/vod-jobs.store.js").VodJob} job
+ * @param {object | null | undefined} [vod]
+ */
+function aiWorkForJob(job, vod) {
   const phase = String(job.phase || "");
+  const status = String(job.status || "");
   const ordered = orderedAiServices(job.editorSpec);
+  const done = finishedAiServices(vod);
+  const pendingOrdered = ordered.filter((service) => !done.has(service));
   const phaseActive = AI_WORK_PHASES.has(phase);
-  const encodeRunning = ENCODE_STATUSES.has(String(job.status || "")) && !phaseActive && phase !== "ai_failed";
-  const { processing, queued } = phaseActive
-    ? servicesForAiPhase(phase, ordered)
+  const encodeRunning = ENCODE_STATUSES.has(status) && !phaseActive && phase !== "ai_failed";
+  let { processing, queued } = phaseActive
+    ? servicesForAiPhase(phase, pendingOrdered)
     : encodeRunning
-      ? { processing: [], queued: ordered }
+      ? { processing: [], queued: pendingOrdered }
       : { processing: [], queued: [] };
+  if (
+    processing.length === 0 &&
+    queued.length === 0 &&
+    pendingOrdered.length > 0 &&
+    phase !== "ai_failed" &&
+    status !== "failed" &&
+    status !== "cancelled"
+  ) {
+    const updated = Date.parse(job.updatedAt || job.createdAt || "");
+    const recent = Number.isFinite(updated) && Date.now() - updated < AI_WAIT_MS;
+    if (recent && (ENCODE_STATUSES.has(status) || status === "completed" || WAITING_PHASES.has(phase))) {
+      queued = pendingOrdered;
+    }
+  }
+  processing = processing.filter((service) => !done.has(service));
+  queued = queued.filter((service) => !done.has(service) && !processing.includes(service));
   return {
     active: processing.length > 0 || queued.length > 0,
     failed: phase === "ai_failed",
@@ -276,7 +336,7 @@ vodRouter.get("/by-guid/:vodGuid", async (req, res) => {
 
     const job = await findJobByVodGuid(tenantId, vodGuid);
     res.json({
-      vod,
+      vod: vodForAiPage(vod),
       job: jobSummaryForAiPage(job, vod),
     });
   } catch (e) {
@@ -348,7 +408,7 @@ vodRouter.patch("/by-guid/:vodGuid", async (req, res) => {
         return res.status(502).json({
           error: "Insight updated but Live2VOD job sync failed",
           detail: postgresSyncError,
-          vod,
+          vod: vodForAiPage(vod),
           job: jobSummaryForAiPage(job, vod),
         });
       }
@@ -356,7 +416,7 @@ vodRouter.patch("/by-guid/:vodGuid", async (req, res) => {
 
     res.json({
       ok: true,
-      vod,
+      vod: vodForAiPage(vod),
       job: jobSummaryForAiPage(refreshedJob, vod),
     });
   } catch (e) {

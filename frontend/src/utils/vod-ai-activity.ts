@@ -11,6 +11,8 @@ const AI_WORK_PHASES = new Set([
 ]);
 
 const ENCODE_STATUSES = new Set(["queued", "processing", "uploading", "cancelling"]);
+const WAITING_PHASES = new Set(["queued", "encoding", "uploading"]);
+const AI_WAIT_MS = 45 * 60 * 1000;
 
 type AiService = VodAiBackgroundWork["processing"][number];
 
@@ -52,11 +54,16 @@ export function aiBackgroundFromEncodeJob(job: VodJobRecord | null | undefined):
   const ordered = orderedFromSpec(job.editorSpec);
   const phaseActive = AI_WORK_PHASES.has(phase);
   const encodeRunning = ENCODE_STATUSES.has(job.status) && !phaseActive && phase !== "ai_failed";
-  const { processing, queued } = phaseActive
+  let { processing, queued } = phaseActive
     ? servicesForPhase(phase, ordered)
     : encodeRunning
       ? { processing: [], queued: ordered }
       : { processing: [], queued: [] };
+  if (processing.length === 0 && queued.length === 0 && ordered.length > 0 && phase !== "ai_failed" && job.status !== "failed" && job.status !== "cancelled") {
+    const updated = Date.parse(job.updatedAt || job.createdAt || "");
+    const recent = Number.isFinite(updated) && Date.now() - updated < AI_WAIT_MS;
+    if (recent && (job.status === "completed" || WAITING_PHASES.has(phase))) queued = ordered;
+  }
   if (processing.length === 0 && queued.length === 0 && phase !== "ai_failed") return null;
   return {
     active: processing.length > 0 || queued.length > 0,

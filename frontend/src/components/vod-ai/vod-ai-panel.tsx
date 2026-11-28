@@ -117,7 +117,7 @@ export function VodAiPanel({
     const news = (vod.news ?? []).filter((x) => x?.languageCode);
     const content = Array.isArray(vod.content) ? vod.content : [];
     const subtitles: ResultAsset[] = content
-      .filter((c) => hasAssetType(c, /subtitle/i) && c.downloadUrl)
+      .filter((c) => hasAssetType(c, /subtitle/i) && c.downloadUrl && c.status !== "pending")
       .map((c) => ({
         language: assetLanguage(c) || "und",
         label: c.languageName || whisperLanguageLabel(assetLanguage(c) || "und"),

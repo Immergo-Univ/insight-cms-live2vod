@@ -565,7 +565,13 @@ export async function syncInsightVodTranscriptAndNews(job) {
     // insight-api vods.insertOrUpdate crashes / treats missing content as "delete all
     // subtitles" when content is omitted. Echo the existing content from find.
     if (Array.isArray(vod.content)) {
-      patch.content = vod.content;
+      const now = Date.now();
+      patch.content = vod.content.map((item) => {
+        if (transcript.length === 0 || !item || item.status !== "pending") return item;
+        const types = Array.isArray(item.assetTypes) ? item.assetTypes : [];
+        if (!types.some((type) => /subtitle/i.test(String(type)))) return item;
+        return { ...item, status: "ready", updated: now };
+      });
     }
 
     await axios.post(`${config.insightApiBase}/cms/entity/vods/insertOrUpdate`, patch, { headers });
