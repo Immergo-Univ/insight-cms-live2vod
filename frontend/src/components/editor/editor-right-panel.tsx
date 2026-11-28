@@ -88,6 +88,8 @@ interface EditorRightPanelProps {
   /** Tenant flag: when false, hide the burn-in subtitles button in clip rows. */
   burnInControlsEnabled?: boolean;
   onOpenClipDubbing?: (clipId: string) => void;
+  /** Opens the AI Content dialog for a clip. Shown only when provided. */
+  onOpenClipAi?: (clip: EditorSubClip) => void;
   dubbingControlsEnabled?: boolean;
   /** Tenant flag: when false, hide the vertical crop button in clip rows. */
   verticalCropControlsEnabled?: boolean;
@@ -185,6 +187,7 @@ export function EditorRightPanel({
   subtitlesControlsEnabled = false,
   burnInControlsEnabled = false,
   onOpenClipDubbing,
+  onOpenClipAi,
   dubbingControlsEnabled = false,
   verticalCropControlsEnabled = false,
   widgetsControlsEnabled = false,
@@ -345,6 +348,7 @@ export function EditorRightPanel({
               onPause={onPause}
               onRemove={onRemoveClip}
               onEditMetadata={(c) => setClipMetadataId(c.id)}
+              onOpenClipAi={onOpenClipAi}
               onSeek={onSeek}
               thumbnailsEnabled={thumbnailsEnabled}
               emptyHint={clipsEmptyHint}

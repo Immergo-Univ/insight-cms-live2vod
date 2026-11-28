@@ -31,6 +31,8 @@ import {
 import { whisperLanguageMeta } from "./subtitle-language-utils.js";
 
 export const AI_RUN_SERVICES = ["stt", "article", "subtitles"];
+/** Services the AI page can show. Dubbing runs through the encoder, not the transcribe-only runner. */
+export const AI_PAGE_SERVICES = ["stt", "article", "subtitles", "dubbing"];
 /** Locales produced by the news agent (trilingual draft). */
 export const NEWS_LOCALES = ["en", "es", "he"];
 /** Used when the VOD duration is unknown; ffmpeg stops at end of input. */
@@ -91,16 +93,49 @@ function resolveVodHlsUrl(vod) {
 }
 
 /**
+ * @param {unknown} raw
+ * @returns {string[]}
+ */
+function languageCodes(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    const code = String(item || "")
+      .trim()
+      .toLowerCase();
+    if (!code || code === "auto" || out.includes(code)) continue;
+    out.push(code);
+  }
+  return out;
+}
+
+/**
+ * Admin gates and language pools for the AI page.
+ * Speech-to-text and News share "Transcribe & News" (and require subtitles).
  * @param {string} tenantId
- * @returns {Promise<{ availableLanguages: string[], diarization: boolean }>}
+ * @returns {Promise<{ availableLanguages: string[], dubbingLanguages: string[], diarization: boolean, enabled: Record<string, boolean> }>}
  */
 async function tenantAiDefaults(tenantId) {
   const sequelize = getSequelize();
   const row = sequelize ? await sequelize.models.Tenant.findByPk(tenantId).catch(() => null) : null;
-  const langs = Array.isArray(row?.get("availableLanguages")) ? row.get("availableLanguages") : ["en", "es", "he"];
+  const availableLanguages = languageCodes(row?.get("availableLanguages"));
+  const langs = availableLanguages.length ? availableLanguages : ["en", "es", "he"];
+  const dubbingPool = languageCodes(row?.get("availableDubbingLanguages"));
+  const subtitlesOn = row ? row.get("subtitlesEnabled") !== false : true;
+  const newsOn =
+    subtitlesOn &&
+    (row ? row.get("newsButtonEnabled") !== false : true) &&
+    (row ? row.get("subtitlesTranscriptNewsUiEnabled") !== false : true);
   return {
-    availableLanguages: langs.map((l) => String(l || "").trim().toLowerCase()).filter(Boolean),
+    availableLanguages: langs,
+    dubbingLanguages: dubbingPool.length ? dubbingPool : langs,
     diarization: row ? row.get("subtitlesDefaultDiarization") !== false : true,
+    enabled: {
+      stt: newsOn,
+      article: newsOn,
+      subtitles: subtitlesOn,
+      dubbing: row ? row.get("dubbingEnabled") === true : false,
+    },
   };
 }
 
@@ -153,13 +188,16 @@ export function estimateRunCreditsPerLanguage(service, durationSec) {
  */
 export async function getAiRunOptions(tenantId, vod) {
   const defaults = await tenantAiDefaults(tenantId);
+  const pool = defaults.availableLanguages.filter((l) => l !== "auto");
   return {
     durationSec: resolveVodDurationSec(vod),
     creditsPerMinute: aiServiceCreditsPerMinute(),
+    enabled: defaults.enabled,
     languages: {
-      stt: ["auto", ...defaults.availableLanguages.filter((l) => l !== "auto")],
-      article: NEWS_LOCALES.slice(),
-      subtitles: defaults.availableLanguages.filter((l) => l !== "auto"),
+      stt: ["auto", ...pool],
+      article: pool.slice(),
+      subtitles: pool.slice(),
+      dubbing: defaults.dubbingLanguages.filter((l) => l !== "auto"),
     },
   };
 }
@@ -175,7 +213,7 @@ export async function getAiRunOptions(tenantId, vod) {
  * @param {string[]} opts.languages
  */
 export async function startAiRun({ tenantId, vodGuid, service, languages }) {
-  if (!AI_RUN_SERVICES.includes(service)) {
+  if (!AI_PAGE_SERVICES.includes(service)) {
     throw httpError(400, "This AI service cannot be run from this page yet", "SERVICE_NOT_SUPPORTED");
   }
   const requested = [
@@ -187,7 +225,10 @@ export async function startAiRun({ tenantId, vodGuid, service, languages }) {
   if (!vod) throw httpError(404, "VOD not found");
 
   const options = await getAiRunOptions(tenantId, vod);
-  const allowed = new Set(options.languages[service]);
+  if (!options.enabled?.[service]) {
+    throw httpError(403, "This AI service is disabled for this tenant", "SERVICE_DISABLED");
+  }
+  const allowed = new Set(options.languages[service] || []);
   const invalid = requested.filter((l) => !allowed.has(l));
   if (invalid.length) throw httpError(400, `Unsupported language(s): ${invalid.join(", ")}`, "INVALID_LANGUAGE");
 
@@ -213,6 +254,17 @@ export async function startAiRun({ tenantId, vodGuid, service, languages }) {
 
   const endTime = durationSec > 0 ? durationSec : FALLBACK_MAX_DURATION_SEC;
   const defaults = await tenantAiDefaults(tenantId);
+
+  if (service === "dubbing") {
+    return startDubbingAiRun({
+      tenantId,
+      vodGuid,
+      languages: requested,
+      sourceUrl,
+      endTime,
+      estimatedCredits: estimatedTotal,
+    });
+  }
 
   /** @type {string[]} */
   const jobIds = [];
@@ -245,7 +297,7 @@ export async function startAiRun({ tenantId, vodGuid, service, languages }) {
       transcribeSpeakerDiarization: service === "subtitles" ? true : defaults.diarization,
       transcribeGenerateNews: service === "article",
       ...(service === "article"
-        ? { transcribeNewsLocales: Object.fromEntries(NEWS_LOCALES.map((l) => [l, langs.includes(l)])) }
+        ? { transcribeNewsLocales: Object.fromEntries(langs.map((l) => [l, true])) }
         : {}),
       __aiRun: {
         vodGuid,
@@ -270,6 +322,51 @@ export async function startAiRun({ tenantId, vodGuid, service, languages }) {
     `[vod-ai-runs] started executor=${AI_RUNS_EXECUTOR} service=${service} langs=[${requested.join(",")}] guid=${vodGuid} tenant=${tenantId} source=${sourceUrl} jobs=${jobIds.join(",")}`,
   );
   return { jobIds, estimatedCredits: estimatedTotal };
+}
+
+/**
+ * Dubbing on an existing VOD goes through the encoder (Inworld), tagged so the AI page can track it.
+ * Subtitles are not forced on, so a tenant with subtitles off can still run dubbing.
+ * @param {object} opts
+ * @param {string} opts.tenantId
+ * @param {string} opts.vodGuid
+ * @param {string[]} opts.languages
+ * @param {string} opts.sourceUrl
+ * @param {number} opts.endTime
+ * @param {number} opts.estimatedCredits
+ */
+async function startDubbingAiRun({ tenantId, vodGuid, languages, sourceUrl, endTime, estimatedCredits }) {
+  const locales = Object.fromEntries(languages.map((code) => [code, true]));
+  const spec = {
+    clipUrl: sourceUrl,
+    sourceM3u8: "",
+    startTime: 0,
+    endTime,
+    posters: [],
+    ads: [],
+    clips: [
+      {
+        order: 0,
+        startTime: 0,
+        endTime,
+        dubbing: { enabled: true, sourceLanguage: "auto", locales },
+      },
+    ],
+    dubbingLanguages: languages,
+    transcribeSpeakerDiarization: true,
+    __aiRun: {
+      vodGuid,
+      service: "dubbing",
+      languages,
+      estimatedCredits,
+      requestedAt: new Date().toISOString(),
+    },
+  };
+  const jobId = await startBackgroundVodJob({ tenantId, spec, clipUrlPreview: sourceUrl });
+  console.log(
+    `[vod-ai-runs] started executor=encoder service=dubbing langs=[${languages.join(",")}] guid=${vodGuid} tenant=${tenantId} job=${jobId}`,
+  );
+  return { jobIds: [jobId], estimatedCredits };
 }
 
 /**
@@ -385,6 +482,10 @@ export async function syncAiRunJobToInsightVod(job) {
   if (run.service === "stt") {
     if (!transcript.length) return false;
     update.transcript = transcript;
+  } else if (run.service === "dubbing") {
+    await mergeJobEditorSpec(job.id, (prev) => ({ ...(prev || {}), __aiRunSynced: true })).catch(() => {});
+    console.log(`[vod-ai-runs] synced job=${job.id} service=dubbing guid=${vodGuid}`);
+    return true;
   } else if (run.service === "article") {
     const news = buildInsightNewsArray(job).filter((n) => languages.includes(String(n.languageCode)));
     if (!news.length) return false;

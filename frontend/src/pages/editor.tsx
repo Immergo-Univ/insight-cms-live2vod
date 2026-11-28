@@ -62,12 +62,10 @@ import type {
   EditorVerticalCropPanSettings,
 } from "@/types/editor";
 import { installEditorConsoleTools } from "@/utils/editor-console-debug";
-import { EditorSubtitleGenerateModal } from "@/components/editor/editor-subtitle-generate-modal";
-import { EditorSubtitleBurnModal } from "@/components/editor/editor-subtitle-burn-modal";
+import { EditorClipAiModal } from "@/components/editor/editor-clip-ai-modal";
 import {
   buildDefaultSubtitleLocales,
   buildDefaultNewsLocales,
-  mergeSubtitleLocalesWithTenantPool,
   selectedSubtitleLanguageCodes,
 } from "@/utils/tenant-subtitle-defaults";
 import {
@@ -77,7 +75,6 @@ import {
   clipHasSelectedSubtitleLocales,
   clipSubtitleGenerateEnabled,
   reconcileBurnInAfterLocaleChange,
-  resolveClipBurnInLanguage,
 } from "@/utils/editor-subclip-subtitles";
 import { subtitlesConfigFromClip, transcribeRootFromClip } from "@/utils/editor-spec-subtitles";
 import { dubbingConfigFromClip, dubbingRootFromClip } from "@/utils/editor-spec-dubbing";
@@ -88,12 +85,9 @@ import {
 import {
   buildDefaultDubbingLocales,
   defaultDubbingSourceLanguage,
-  mergeDubbingLocalesWithTenantPool,
   selectedDubbingLanguageCodes,
-  tenantAvailableDubbingLanguages,
   tenantDubbingEnabled,
 } from "@/utils/tenant-dubbing-defaults";
-import { EditorDubbingModal } from "@/components/editor/editor-dubbing-modal";
 import type { WhisperLanguageCode } from "@/types/editor-whisper-languages";
 
 /** Default length for a manually inserted ad slot (seconds). */
@@ -592,7 +586,6 @@ export function EditorPage() {
     newsDefaultGenerate,
     dubbingEnabled: tenantDubbingFlag,
     availableDubbingLanguages,
-    burnInButtonEnabled: tenantBurnInButtonEnabled,
     verticalCropButtonEnabled: tenantVerticalCropButtonEnabled,
     widgetsButtonEnabled: tenantWidgetsButtonEnabled,
     syndicationYoutubeEnabled,
@@ -1446,21 +1439,10 @@ export function EditorPage() {
     [],
   );
 
-  const [subtitleGenerateModalClipId, setSubtitleGenerateModalClipId] = useState<string | null>(null);
-  const [subtitleBurnModalClipId, setSubtitleBurnModalClipId] = useState<string | null>(null);
-  const [dubbingModalClipId, setDubbingModalClipId] = useState<string | null>(null);
-
-  const subtitleGenerateModalClip = useMemo(
-    () => (subtitleGenerateModalClipId ? clips.find((c) => c.id === subtitleGenerateModalClipId) ?? null : null),
-    [clips, subtitleGenerateModalClipId],
-  );
-  const subtitleBurnModalClip = useMemo(
-    () => (subtitleBurnModalClipId ? clips.find((c) => c.id === subtitleBurnModalClipId) ?? null : null),
-    [clips, subtitleBurnModalClipId],
-  );
-  const dubbingModalClip = useMemo(
-    () => (dubbingModalClipId ? clips.find((c) => c.id === dubbingModalClipId) ?? null : null),
-    [clips, dubbingModalClipId],
+  const [aiClipId, setAiClipId] = useState<string | null>(null);
+  const aiClip = useMemo(
+    () => (aiClipId ? clips.find((c) => c.id === aiClipId) ?? null : null),
+    [clips, aiClipId],
   );
 
   const handleSaveSubtitleGenerate = useCallback(
@@ -1937,16 +1919,11 @@ export function EditorPage() {
               onRemoveAd={handleRemoveAd}
             onAdOrderChange={handleAdOrderChange}
               onSaveVerticalCropFromModal={handleSaveVerticalCropFromModal}
-              onOpenClipSubtitleGenerate={
-                tenantSubtitlesEnabled ? (clipId) => setSubtitleGenerateModalClipId(clipId) : undefined
+              onOpenClipAi={
+                tenantSubtitlesEnabled || newsButtonEnabled || tenantDubbingOn
+                  ? (clip) => setAiClipId(clip.id)
+                  : undefined
               }
-              onOpenClipSubtitleBurn={
-                tenantSubtitlesEnabled ? (clipId) => setSubtitleBurnModalClipId(clipId) : undefined
-              }
-              subtitlesControlsEnabled={tenantSubtitlesEnabled}
-              burnInControlsEnabled={tenantBurnInButtonEnabled}
-              onOpenClipDubbing={tenantDubbingOn ? (clipId) => setDubbingModalClipId(clipId) : undefined}
-              dubbingControlsEnabled={tenantDubbingOn}
               verticalCropControlsEnabled={tenantVerticalCropButtonEnabled}
               widgetsControlsEnabled={tenantWidgetsButtonEnabled}
               availableLanguages={availableLanguages}
@@ -2023,65 +2000,20 @@ export function EditorPage() {
         </div>
       ) : null}
 
-      {subtitleGenerateModalClip ? (
-        <EditorSubtitleGenerateModal
-          isOpen={!!subtitleGenerateModalClipId}
-          onOpenChange={(open) => {
-            if (!open) setSubtitleGenerateModalClipId(null);
-          }}
-          generateEnabled={clipSubtitleGenerateEnabled(subtitleGenerateModalClip)}
-          subtitleLocales={mergeSubtitleLocalesWithTenantPool(
-            subtitleGenerateModalClip.subtitleLocales,
-            tenant,
-          )}
-          availableLanguages={availableLanguages}
-          onSave={(payload) => {
-            handleSaveSubtitleGenerate(subtitleGenerateModalClip.id, payload);
-            setSubtitleGenerateModalClipId(null);
-          }}
-        />
-      ) : null}
-
-      {subtitleBurnModalClip ? (
-        <EditorSubtitleBurnModal
-          isOpen={!!subtitleBurnModalClipId}
-          onOpenChange={(open) => {
-            if (!open) setSubtitleBurnModalClipId(null);
-          }}
-          burnInEnabled={subtitleBurnModalClip.burnInEnabled === true}
-          burnInLanguage={resolveClipBurnInLanguage(subtitleBurnModalClip)}
-          settings={normalizeEditorSubtitleSettings(
-            subtitleBurnModalClip.subtitleSettings ?? tenantDefaultSubtitleSettings,
-          )}
-          subtitleLocales={mergeSubtitleLocalesWithTenantPool(subtitleBurnModalClip.subtitleLocales, tenant)}
-          onSave={(payload) => {
-            handleSaveSubtitleBurn(subtitleBurnModalClip.id, payload);
-            setSubtitleBurnModalClipId(null);
-          }}
-        />
-      ) : null}
-
-      {dubbingModalClip ? (
-        <EditorDubbingModal
-          isOpen={!!dubbingModalClipId}
-          onOpenChange={(open) => {
-            if (!open) setDubbingModalClipId(null);
-          }}
-          dubbingEnabled={clipDubbingEnabled(dubbingModalClip)}
-          sourceLanguage={
-            (dubbingModalClip.dubbingSourceLanguage as WhisperLanguageCode | undefined) ??
-            defaultDubbingSourceLanguage(tenant)
-          }
-          dubbingLocales={mergeDubbingLocalesWithTenantPool(dubbingModalClip.dubbingLocales, tenant)}
-          availableLanguages={
-            availableDubbingLanguages.length
-              ? availableDubbingLanguages
-              : tenantAvailableDubbingLanguages(tenant)
-          }
-          onSave={(payload) => {
-            handleSaveDubbing(dubbingModalClip.id, payload);
-            setDubbingModalClipId(null);
-          }}
+      {aiClip ? (
+        <EditorClipAiModal
+          clip={aiClip}
+          vodGuid={(() => {
+            const job = pickLatestVodEncodeJobForEditorClip(vodJobs, aiClip.id);
+            const guid = job?.editorSpec?.__vodGuid;
+            return typeof guid === "string" && guid.trim() ? guid.trim() : null;
+          })()}
+          onClose={() => setAiClipId(null)}
+          onSetTranscriptNews={handleSetClipTranscriptNewsGenerate}
+          onNewsLocales={handleUpdateClipNewsLocales}
+          onSaveSubtitles={handleSaveSubtitleGenerate}
+          onSaveBurn={handleSaveSubtitleBurn}
+          onSaveDubbing={handleSaveDubbing}
         />
       ) : null}
     </div>

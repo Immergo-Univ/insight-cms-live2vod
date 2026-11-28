@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
   Brush01,
   Clapperboard,
-  Clipboard,
   Edit01,
   Play,
   Share01,
@@ -37,17 +36,10 @@ import {
 import { cx } from "@/utils/cx";
 import { buildMarkOutThumbnailUrl, buildThumbnailUrl, FRAME_DURATION_SEC } from "./editor-constants";
 import { TranscriptNewsLocalePanel } from "./transcript-news-locale-panel";
-import { EditorSubtitleGenerateButton } from "./editor-subtitle-generate-button";
-import { EditorSubtitleBurnButton } from "./editor-subtitle-burn-button";
-import { EditorDubbingButton } from "./editor-dubbing-button";
 import { EditorVerticalCropButton } from "./editor-vertical-crop-button";
 import {
-  clipBurnInEnabled,
-  clipHasSelectedSubtitleLocales,
-  clipSubtitleGenerateEnabled,
   clipTranscriptNewsGenerateEnabled,
 } from "@/utils/editor-subclip-subtitles";
-import { clipDubbingEnabled } from "@/utils/editor-subclip-dubbing";
 import { whisperLanguageLabel } from "@/types/editor-whisper-languages";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import {
@@ -59,6 +51,7 @@ import {
 } from "./editor-timeline";
 import { resolveEncodedPlaybackUrl, resolveEncodedOutputAssets } from "@/utils/encoded-playback-url";
 import type { EncodedOutputAsset } from "@/types/editor";
+import { SparkleIcon } from "@/components/vod-ai/vod-ai-icons";
 import { EncodedOutputPreviewPlayer } from "./encoded-output-preview-player";
 
 const THUMB_HEIGHT_DEFAULT = 36;
@@ -98,31 +91,6 @@ function vodJobHadSubtitlesOrNewsRequested(job: VodJobRecord): boolean {
   }
   const rootSubs = spec.subtitles;
   if (rootSubs && typeof rootSubs === "object" && rootSubs.enabled === true) return true;
-  return false;
-}
-
-function vodJobHasNewsPayload(job: VodJobRecord): boolean {
-  return Boolean(
-    job.transcriptNewsEn?.trim() ||
-      job.transcriptNewsEs?.trim() ||
-      job.transcriptNewsHe?.trim() ||
-      (job.transcriptNewsBundle && typeof job.transcriptNewsBundle === "object"),
-  );
-}
-
-/** VOD encode row: show transcript control while job runs or when it finished with STT payload. */
-function vodEncodeJobSupportsTranscriptModal(
-  job: VodJobRecord | undefined,
-  transcriptNewsUiEnabled: boolean,
-): boolean {
-  if (!job || job.jobKind === "realtime_transcribe") return false;
-  if (vodJobIsActive(job.status)) return true;
-  if (job.status === "failed") return true;
-  if (job.status === "completed") {
-    if (Boolean(job.transcriptText?.trim()) || vodJobHasDiarizedTranscript(job)) return true;
-    if (vodJobHasNewsPayload(job)) return true;
-    if (transcriptNewsUiEnabled && vodJobHadSubtitlesOrNewsRequested(job)) return true;
-  }
   return false;
 }
 
@@ -601,6 +569,8 @@ interface EditorClipsListProps {
   onPause: () => void;
   onRemove: (id: string) => void;
   onEditMetadata?: (clip: EditorSubClip) => void;
+  /** Opens the shared AI Content panel for this clip. Hidden when omitted. */
+  onOpenClipAi?: (clip: EditorSubClip) => void;
   /** When set, show Syndication control next to metadata (tenant must allow YouTube and/or X syndication). */
   onOpenSyndication?: (clip: EditorSubClip) => void;
   onSeek?: (timeSeconds: number) => void;
@@ -663,18 +633,13 @@ export function EditorClipsList({
   onPause,
   onRemove,
   onEditMetadata,
+  onOpenClipAi,
   onOpenSyndication,
   onSeek,
   thumbnailsEnabled = true,
   emptyHint = "Use Mark In / Mark Out to add ranges.",
   compact = false,
   onOpenVerticalCropModal,
-  onOpenClipSubtitleGenerate,
-  onOpenClipSubtitleBurn,
-  subtitlesControlsEnabled = false,
-  burnInControlsEnabled = false,
-  onOpenClipDubbing,
-  dubbingControlsEnabled = false,
   verticalCropControlsEnabled = false,
   widgetsControlsEnabled = false,
   availableLanguages = ["en", "es", "he"],
@@ -1116,7 +1081,6 @@ export function EditorClipsList({
           const tw = thumbWidth;
           const th = thumbHeight;
           const vodJob = pickLatestVodEncodeJobForEditorClip(vodJobs, c.id);
-          const transcribeJob = pickLatestRealtimeTranscribeJobForEditorClip(vodJobs, c.id);
           const encodeActive = !!(vodJob && vodJobIsActive(vodJob.status));
           const encodeFailed = vodJob?.status === "failed";
           const rowEncodeError =
@@ -1315,68 +1279,22 @@ export function EditorClipsList({
                         <Edit01 className="size-3.5" />
                       </button>
                     ) : null}
-                    {/* 2. Transcript & news */}
-                    {realtimeTranscriptUi ||
-                    transcriptNewsUiEnabled ||
-                    vodEncodeJobSupportsTranscriptModal(vodJob, transcriptNewsUiEnabled) ? (
+                    {onOpenClipAi ? (
                       <span data-no-row-select onClick={(e) => e.stopPropagation()} className="inline-flex shrink-0">
                         <button
                           type="button"
                           disabled={encodeActive}
-                          onClick={() => setTranscriptModalClipId(c.id)}
-                          title="View transcript"
-                          aria-label="View transcript"
+                          onClick={() => onOpenClipAi(c)}
+                          title="AI: transcript, article, subtitles, dubbing"
+                          aria-label="AI: transcript, article, subtitles, dubbing"
                           className={cx(
-                            "flex size-8 shrink-0 items-center justify-center rounded-full border border-secondary bg-primary text-fg-quaternary transition-colors",
-                            encodeActive && "cursor-not-allowed opacity-45 hover:bg-primary",
-                            !encodeActive && "cursor-pointer hover:bg-secondary hover:text-fg-secondary",
-                            ((realtimeTranscriptUi &&
-                              transcribeJob &&
-                              vodJobIsActive(transcribeJob.status)) ||
-                              (!realtimeTranscriptUi &&
-                                vodJob &&
-                                vodJobIsActive(vodJob.status) &&
-                                (vodJob.phase === "transcribing" || vodJob.phase === "generating_news"))) &&
-                              "border-amber-500/80 text-amber-700 dark:text-amber-400",
+                            "inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[#b9d3f5] bg-white px-2.5 text-[12px] font-bold text-[#1d8fc4]",
+                            encodeActive ? "cursor-not-allowed opacity-45" : "cursor-pointer hover:bg-[#eef6fc]",
                           )}
                         >
-                          <Clipboard className="size-3.5" aria-hidden />
+                          <SparkleIcon className="size-3.5" />
+                          AI
                         </button>
-                      </span>
-                    ) : null}
-                    {/* 3. Subtitles */}
-                    {onOpenClipSubtitleGenerate ? (
-                      <span onClick={(e) => e.stopPropagation()} className="inline-flex">
-                        <EditorSubtitleGenerateButton
-                          variant="inline"
-                          active={clipSubtitleGenerateEnabled(c)}
-                          disabled={encodeActive}
-                          onClick={() => onOpenClipSubtitleGenerate(c.id)}
-                        />
-                      </span>
-                    ) : null}
-                    {onOpenClipSubtitleBurn &&
-                    subtitlesControlsEnabled &&
-                    burnInControlsEnabled &&
-                    clipSubtitleGenerateEnabled(c) &&
-                    clipHasSelectedSubtitleLocales(c) ? (
-                      <span onClick={(e) => e.stopPropagation()} className="inline-flex">
-                        <EditorSubtitleBurnButton
-                          variant="inline"
-                          active={clipBurnInEnabled(c)}
-                          disabled={encodeActive}
-                          onClick={() => onOpenClipSubtitleBurn(c.id)}
-                        />
-                      </span>
-                    ) : null}
-                    {onOpenClipDubbing && dubbingControlsEnabled ? (
-                      <span onClick={(e) => e.stopPropagation()} className="inline-flex">
-                        <EditorDubbingButton
-                          variant="inline"
-                          active={clipDubbingEnabled(c)}
-                          disabled={encodeActive}
-                          onClick={() => onOpenClipDubbing(c.id)}
-                        />
                       </span>
                     ) : null}
                     {onOpenVerticalCropModal && verticalCropControlsEnabled ? (

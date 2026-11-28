@@ -70,6 +70,18 @@
     "runFailed": "Could not start {{service}}",
     "runCompleted": "{{service}} is ready"
   },
+  "clipSetup": {
+    "generateTranscript": "Generate transcript",
+    "generateNews": "Generate news article",
+    "newsLanguages": "News languages",
+    "generateSubtitles": "Generate subtitles (VTT)",
+    "subtitleLanguages": "Languages to generate",
+    "burnIn": "Burn subtitles into video",
+    "burnInLanguage": "Burn-in language",
+    "generateDubbing": "Generate AI dubbing tracks",
+    "sourceLanguage": "Source language",
+    "dubbingLanguages": "Target languages"
+  },
   "editor": {
     "close": "Close",
     "tabs": { "transcript": "Transcript", "news": "News" },
@@ -199,6 +211,7 @@
     "ALREADY_RUNNING": "This AI action is already running on this VOD",
     "NO_SOURCE": "This VOD has no playable source to process",
     "NO_LANGUAGES": "Pick at least one language",
+    "SERVICE_DISABLED": "This AI service is turned off for this account",
     "generic": "Something went wrong"
   }
 }

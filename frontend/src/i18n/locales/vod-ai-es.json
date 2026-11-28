@@ -70,6 +70,18 @@
     "runFailed": "No se pudo iniciar {{service}}",
     "runCompleted": "{{service}} está listo"
   },
+  "clipSetup": {
+    "generateTranscript": "Generar transcripción",
+    "generateNews": "Generar nota periodística",
+    "newsLanguages": "Idiomas de la nota",
+    "generateSubtitles": "Generar subtítulos (VTT)",
+    "subtitleLanguages": "Idiomas a generar",
+    "burnIn": "Quemar subtítulos en el video",
+    "burnInLanguage": "Idioma del burn-in",
+    "generateDubbing": "Generar pistas de doblaje IA",
+    "sourceLanguage": "Idioma de origen",
+    "dubbingLanguages": "Idiomas destino"
+  },
   "editor": {
     "close": "Cerrar",
     "tabs": { "transcript": "Transcripción", "news": "Noticias" },
@@ -199,6 +211,7 @@
     "ALREADY_RUNNING": "Esta acción IA ya se está ejecutando en este VOD",
     "NO_SOURCE": "Este VOD no tiene una fuente reproducible para procesar",
     "NO_LANGUAGES": "Elegí al menos un idioma",
+    "SERVICE_DISABLED": "Esta función de IA está apagada para esta cuenta",
     "generic": "Algo salió mal"
   }
 }

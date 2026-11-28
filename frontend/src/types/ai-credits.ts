@@ -1,8 +1,8 @@
 /** AI services shown on the VOD AI Content page. */
 export type AiServiceKey = "stt" | "subtitles" | "article" | "dubbing";
 
-/** Services that can be run on an existing VOD today. */
-export type AiRunServiceKey = "stt" | "article" | "subtitles";
+/** Services that can be run on an existing VOD. */
+export type AiRunServiceKey = AiServiceKey;
 
 export type AiCreditsPerMinute = Record<AiServiceKey, number>;
 
@@ -112,7 +112,9 @@ export interface AiRun {
 export interface AiRunOptions {
   durationSec: number;
   creditsPerMinute: AiCreditsPerMinute;
-  languages: Record<AiRunServiceKey, string[]>;
+  /** When a key is false, that quadrant stays empty. Missing object keeps every quadrant visible. */
+  enabled?: Partial<Record<AiServiceKey, boolean>>;
+  languages: Record<AiServiceKey, string[]>;
 }
 
 export interface VodAiRunsResponse {

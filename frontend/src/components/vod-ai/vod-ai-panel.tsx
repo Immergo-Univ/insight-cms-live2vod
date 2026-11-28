@@ -14,6 +14,7 @@ import { whisperLanguageLabel } from "@/types/editor-whisper-languages";
 import { rebuildTranscriptPreviewText } from "@/utils/transcript-diarization";
 import { cx } from "@/utils/cx";
 import type { VodAiEditorKind } from "./vod-ai-editor-modal";
+import { VodAiClipSetupFields, type VodAiClipSetup } from "./vod-ai-clip-setup";
 import { SparkleIcon } from "./vod-ai-icons";
 
 const SERVICES: AiServiceKey[] = ["stt", "subtitles", "article", "dubbing"];
@@ -36,6 +37,10 @@ export interface VodAiPanelProps {
   onOpenEditor: (kind: VodAiEditorKind, locale: string) => void;
   onBuyCredits: (neededCredits: number, serviceName: string) => void;
   onCancelOrder: (order: CreditOrder) => void;
+  /** Encode-time checks for a Live2VOD clip. Omitted on the standalone VOD page. */
+  clipSetup?: VodAiClipSetup;
+  /** When false, hide Run / results (clip has no VOD yet). */
+  canRun?: boolean;
 }
 
 function formatDuration(sec: number): string {
@@ -85,6 +90,8 @@ export function VodAiPanel({
   onOpenEditor,
   onBuyCredits,
   onCancelOrder,
+  clipSetup,
+  canRun = true,
 }: VodAiPanelProps) {
   const { t, i18n } = useTranslation("vodAi");
   const numLocale = i18n.language === "es" ? "es-AR" : "en-US";
@@ -129,9 +136,14 @@ export function VodAiPanel({
       stt: results.transcript.map((x) => x.languageCode),
       article: results.news.map((x) => x.languageCode),
       subtitles: [...new Set(results.subtitles.map((x) => x.language))],
-      dubbing: [...new Set(results.dubbing.map((x) => x.language))],
+      dubbing: [
+        ...new Set([
+          ...results.dubbing.map((x) => x.language),
+          ...runs.filter((r) => r.service === "dubbing" && r.status === "completed").flatMap((r) => r.languages),
+        ]),
+      ],
     }),
-    [results],
+    [results, runs],
   );
 
   const [addMode, setAddMode] = useState<Partial<Record<AiServiceKey, boolean>>>({});
@@ -139,7 +151,8 @@ export function VodAiPanel({
   const [view, setView] = useState<Partial<Record<AiServiceKey, string>>>({});
   const [starting, setStarting] = useState<Partial<Record<AiServiceKey, boolean>>>({});
 
-  const readyCount = SERVICES.filter((s) => doneLangs[s].length > 0).length;
+  const serviceIsEnabled = (service: (typeof SERVICES)[number]) => options?.enabled?.[service] !== false;
+  const readyCount = SERVICES.filter((s) => serviceIsEnabled(s) && doneLangs[s].length > 0).length;
   const usedCredits = runs.filter((r) => r.status === "completed").reduce((sum, r) => sum + (r.estimatedCredits || 0), 0);
   const pendingOrders = orders.filter((o) => o.status === "pending");
 
@@ -212,7 +225,10 @@ export function VodAiPanel({
 
       <div className="grid grid-cols-1 content-start gap-3 p-[18px] lg:grid-cols-2">
         {SERVICES.map((service) => {
-          const supported = service === "stt" || service === "article" || service === "subtitles";
+          if (options?.enabled && options.enabled[service] === false) {
+            return <div key={service} className="min-h-[220px]" aria-hidden />;
+          }
+          const supported = service !== "dubbing" || options?.enabled?.dubbing === true;
           const runService = service as AiRunServiceKey;
           const name = t(`services.${service}.name`);
           const done = doneLangs[service];
@@ -279,8 +295,9 @@ export function VodAiPanel({
                 </span>
                 <span className="ml-auto font-bold">{costLabel}</span>
               </div>
+              {clipSetup ? <VodAiClipSetupFields service={service} setup={clipSetup} /> : null}
 
-              {isAction ? (
+              {canRun && isAction ? (
                 <div className="flex flex-1 flex-col gap-2.5 px-3.5 pb-3.5">
                   <div className="text-[13px] text-[#6b7079]">
                     {t(`services.${service}.desc`)}
@@ -401,7 +418,7 @@ export function VodAiPanel({
                 </div>
               ) : null}
 
-              {isProcessing ? (
+              {canRun && isProcessing ? (
                 <div className="flex flex-1 flex-col justify-center gap-2.5 px-3.5 pb-4">
                   <div className="text-[13px] text-[#6b7079]">
                     {t("box.processingHint", { list: pendingLangs.map(langLabel).join(", ") })}
@@ -423,7 +440,7 @@ export function VodAiPanel({
                 </div>
               ) : null}
 
-              {isReady && viewLang ? (
+              {canRun && isReady && viewLang ? (
                 <ReadyBody
                   service={service}
                   name={name}
@@ -541,7 +558,9 @@ function ReadyBody({
             : vttText ?? t("box.noPreview")
           : dubbingAsset
             ? `${dubbingAsset.name || name} · ${dubbingAsset.label}`
-            : "";
+            : service === "dubbing"
+              ? langLabel(viewLang)
+              : "";
   const rtl = viewLang === "he" || viewLang === "ar";
 
   return (
