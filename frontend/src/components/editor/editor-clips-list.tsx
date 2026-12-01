@@ -4,7 +4,6 @@ import {
   Clapperboard,
   Edit01,
   Play,
-  Share01,
   StopCircle,
   Trash01,
 } from "@untitledui/icons";
@@ -1480,7 +1479,21 @@ export function EditorClipsList({
                         )}
                         aria-label="Syndication"
                       >
-                        <Share01 className="size-3.5" />
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={1.8}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="size-3.5"
+                          aria-hidden
+                        >
+                          <circle cx="18" cy="5" r="2.6" />
+                          <circle cx="6" cy="12" r="2.6" />
+                          <circle cx="18" cy="19" r="2.6" />
+                          <path d="M8.3 10.7l7.4-4.3M8.3 13.3l7.4 4.3" />
+                        </svg>
                         <span
                           className={cx(
                             "pointer-events-none absolute -top-1 -right-1 flex min-h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold leading-none ring-2 ring-primary",
