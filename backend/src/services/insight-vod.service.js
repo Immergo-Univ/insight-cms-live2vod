@@ -36,6 +36,49 @@ import {
 import { resolveJobVodGuid } from "./vod-jobs.store.js";
 import { normalizeInsightEntityFindResults } from "../utils/insight-entity.util.js";
 
+/** Insight VOD relation fields stored as arrays of entity ids (same shape as `mainCategory`). */
+const INSIGHT_ID_LIST_FIELDS = [
+  "listClassification",
+  "genre",
+  "secondCategory",
+  "rating",
+  "featureCategory",
+  "trailer",
+];
+const INSIGHT_TEXT_FIELDS = ["longDescription", "iabCategory", "labelTitle", "customText"];
+/** Epoch milliseconds (Insight `CALENDAR_SIMPLE` with `jsTimestamp`). */
+const INSIGHT_DATE_FIELDS = ["airDate", "publishDate", "unpublishDate"];
+const INSIGHT_BOOLEAN_FIELDS = ["deleteAfterUnpublish", "nextEpisodeEnabled"];
+
+/**
+ * Optional Insight VOD Info fields from clip metadata; omits anything empty so insight-api
+ * keeps its own defaults.
+ * @param {Record<string, unknown>} m
+ * @returns {Record<string, unknown>}
+ */
+function extractInsightInfoFields(m) {
+  /** @type {Record<string, unknown>} */
+  const out = {};
+  for (const key of INSIGHT_ID_LIST_FIELDS) {
+    const ids = Array.isArray(m[key]) ? m[key].map((v) => String(v || "").trim()).filter(Boolean) : [];
+    if (ids.length) out[key] = ids;
+  }
+  for (const key of INSIGHT_TEXT_FIELDS) {
+    const value = typeof m[key] === "string" ? m[key].trim() : "";
+    if (value) out[key] = value;
+  }
+  for (const key of INSIGHT_DATE_FIELDS) {
+    const ms = Number(m[key]);
+    if (Number.isFinite(ms) && ms > 0) out[key] = Math.round(ms);
+  }
+  for (const key of INSIGHT_BOOLEAN_FIELDS) {
+    if (typeof m[key] === "boolean") out[key] = m[key];
+  }
+  const cast = Array.isArray(m.cast) ? m.cast.map((v) => String(v || "").trim()).filter(Boolean) : [];
+  if (cast.length) out.cast = cast;
+  return out;
+}
+
 /** Title/description/keywords from the editor spec (clip metadata first, then root). */
 function extractMetadata(spec) {
   const m = spec?.clips?.[0]?.metadata || spec?.metadata || {};
@@ -44,7 +87,7 @@ function extractMetadata(spec) {
   const description = m.description || spec?.clips?.[0]?.description || "";
   const keywords = Array.isArray(m.tags) ? m.tags.filter(Boolean) : [];
   const mainCategory = Array.isArray(m.mainCategory) ? m.mainCategory : undefined;
-  return { title, description, keywords, mainCategory };
+  return { title, description, keywords, mainCategory, info: extractInsightInfoFields(m) };
 }
 
 /** True when any clip (or root) requests Whisper subtitles. */
@@ -945,6 +988,7 @@ export async function createInsightVod({
     customerCode: tenantId,
     content: [],
     ...(meta.mainCategory ? { mainCategory: meta.mainCategory } : {}),
+    ...meta.info,
   };
 
   const insertRes = await axios.post(url, baseDoc, { headers });

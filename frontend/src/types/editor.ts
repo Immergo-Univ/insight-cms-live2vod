@@ -67,14 +67,44 @@ export function normalizeEditorClipMainCategoryIds(raw: unknown): string[] {
   return out;
 }
 
-/** Per-clip / export metadata (title, description, tags, main category). */
-export interface EditorVodMetadata {
+/**
+ * Insight VOD "Info" fields edited from the clip details modal. Keys match the insight-api
+ * VOD document; relation fields are arrays of entity ids like `mainCategory`.
+ */
+export interface EditorClipInsightInfo {
+  listClassification?: string[];
+  genre?: string[];
+  secondCategory?: string[];
+  rating?: string[];
+  featureCategory?: string[];
+  /** Trailer VOD id (`vodType = trailer`). */
+  trailer?: string[];
+  longDescription?: string;
+  /** IAB code, e.g. `IAB12`. */
+  iabCategory?: string;
+  cast?: string[];
+  /** Epoch milliseconds. */
+  airDate?: number;
+  publishDate?: number;
+  unpublishDate?: number;
+  labelTitle?: string;
+  customText?: string;
+  deleteAfterUnpublish?: boolean;
+  nextEpisodeEnabled?: boolean;
+}
+
+/** Per-clip / export metadata (title, description, tags, main category, Insight Info fields). */
+export interface EditorVodMetadata extends EditorClipInsightInfo {
   title: string;
   description: string;
   /** Keywords for this output clip (exported as JSON array). */
   tags: string[];
   /** Insight mainCategory entity ids; exported under `metadata.mainCategory`. */
   mainCategory?: string[];
+  /** When false, social destinations do not receive the clip title. Default true. */
+  syndicationExportTitle?: boolean;
+  /** When false, social destinations do not receive the clip description. Default true. */
+  syndicationExportDescription?: boolean;
 }
 
 /**
@@ -689,10 +719,27 @@ export interface EditorSubClip extends EditorSubClipEncodeOptions {
   tags?: string[];
   /** Insight mainCategory entity ids; exported under `clips[].metadata.mainCategory`. */
   mainCategory?: string[];
+  /** Other Insight VOD Info fields; spread into `clips[].metadata`. */
+  insightInfo?: EditorClipInsightInfo;
+  syndicationExportTitle?: boolean;
+  syndicationExportDescription?: boolean;
   posters?: EditorClipPoster[];
   /** Per-clip syndication targets (YouTube first); included in VOD job `editorSpec`. */
   syndication?: EditorClipSyndication;
 }
+
+/** Fields the clip details modal saves back onto the sub-clip. */
+export type EditorClipMetadataPatch = Pick<
+  EditorSubClip,
+  | "title"
+  | "description"
+  | "posters"
+  | "tags"
+  | "mainCategory"
+  | "insightInfo"
+  | "syndicationExportTitle"
+  | "syndicationExportDescription"
+>;
 
 /** Sub-clip row in exported editor JSON (Mark In/Out relative to parent window t=0). */
 export interface EditorStateJsonClip {

@@ -84,8 +84,12 @@ export async function tryFacebookSyndicationAfterJobCompleted(jobId) {
   }
 
   const meta = clip.metadata && typeof clip.metadata === "object" && !Array.isArray(clip.metadata) ? clip.metadata : {};
-  const titleFromMeta = typeof meta.title === "string" ? meta.title.trim() : "";
-  const descFromMeta = typeof meta.description === "string" ? meta.description.trim() : "";
+  const titleFromMeta =
+    meta.syndicationExportTitle !== false && typeof meta.title === "string" ? meta.title.trim() : "";
+  const descFromMeta =
+    meta.syndicationExportDescription !== false && typeof meta.description === "string"
+      ? meta.description.trim()
+      : "";
   const opt = fb.options && typeof fb.options === "object" && !Array.isArray(fb.options) ? fb.options : {};
   const clipMeta = { title: titleFromMeta, description: descFromMeta };
   const uploadsMap =

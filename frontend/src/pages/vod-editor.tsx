@@ -21,6 +21,7 @@ import type { VodJobRecord } from "@/types/vod-job";
 import { pickLatestVodEncodeJobForEditorClip } from "@/types/vod-job";
 import type {
   EditorClipImageWidget,
+  EditorClipMetadataPatch,
   EditorClipPoster,
   EditorClipSyndication,
   EditorClipState,
@@ -46,6 +47,7 @@ import {
   resolveVerticalCropCenterXAtLocalTime,
 } from "@/types/editor";
 import { installEditorConsoleTools } from "@/utils/editor-console-debug";
+import { editorClipExtraMetadata } from "@/utils/editor-clip-insight-info";
 import { EditorClipAiModal } from "@/components/editor/editor-clip-ai-modal";
 import { applyClipAiSelection, type ClipAiSelection } from "@/utils/editor-clip-ai-config";
 import {
@@ -174,6 +176,7 @@ function editorSubClipToStateJsonClip(c: EditorSubClip): EditorStateJsonClip {
       description: c.description?.trim() ?? "",
       tags: normalizeEditorClipTagsList(c.tags ?? []),
       ...(mainCategoryIds.length ? { mainCategory: mainCategoryIds } : {}),
+      ...editorClipExtraMetadata(c),
     },
     ...(c.posters?.length ? { posters: c.posters } : {}),
     ...(c.verticalCropMode && cropForJson ? { cropWindow: { ...cropForJson } } : {}),
@@ -683,7 +686,7 @@ function VodEditorInner() {
   const handleUpdateClipMetadata = useCallback(
     (
       clipId: string,
-      patch: Pick<EditorSubClip, "title" | "description" | "posters" | "tags" | "mainCategory">,
+      patch: EditorClipMetadataPatch,
     ) => {
       setClips((prev) => prev.map((c) => (c.id === clipId ? { ...c, ...patch } : c)));
     },

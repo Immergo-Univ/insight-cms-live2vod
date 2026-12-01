@@ -100,8 +100,12 @@ export async function tryYoutubeSyndicationAfterJobCompleted(jobId) {
   }
 
   const meta = clip.metadata && typeof clip.metadata === "object" && !Array.isArray(clip.metadata) ? clip.metadata : {};
-  const titleFromMeta = typeof meta.title === "string" ? meta.title.trim() : "";
-  const descFromMeta = typeof meta.description === "string" ? meta.description.trim() : "";
+  const titleFromMeta =
+    meta.syndicationExportTitle !== false && typeof meta.title === "string" ? meta.title.trim() : "";
+  const descFromMeta =
+    meta.syndicationExportDescription !== false && typeof meta.description === "string"
+      ? meta.description.trim()
+      : "";
   const tagsFromMeta = Array.isArray(meta.tags) ? meta.tags.map((x) => String(x)) : [];
 
   const opt = yt.options && typeof yt.options === "object" && !Array.isArray(yt.options) ? yt.options : {};

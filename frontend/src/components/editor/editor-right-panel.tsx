@@ -9,6 +9,7 @@ import {
 } from "react-aria-components";
 import type {
   EditorAdMarker,
+  EditorClipMetadataPatch,
   EditorClipSyndication,
   EditorCropWindow,
   EditorSelectionMode,
@@ -39,7 +40,7 @@ interface EditorRightPanelProps {
   onRemoveClip: (id: string) => void;
   onUpdateClipMetadata: (
     clipId: string,
-    patch: Pick<EditorSubClip, "title" | "description" | "posters" | "tags" | "mainCategory">,
+    patch: EditorClipMetadataPatch,
   ) => void;
   onUpdateClipSyndication?: (clipId: string, syndication: EditorClipSyndication | undefined) => void;
   onSeek: (timeSeconds: number) => void;
