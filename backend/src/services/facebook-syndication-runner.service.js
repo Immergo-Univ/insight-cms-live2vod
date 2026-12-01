@@ -4,6 +4,7 @@ import { getJob, mergeJobEditorSpec } from "./vod-jobs.store.js";
 import { uploadVideoToFacebook } from "./tenant-syndication.service.js";
 import { resolveFacebookPublishOptions } from "./social-account-settings.service.js";
 import { getActiveAccountsForPublish } from "./tenant-syndication-accounts.service.js";
+import { destinationPublishOptions, isSyndicationDestination } from "./syndication-destinations.util.js";
 import { resolveJobSyndicationMp4Url } from "./encoder-output-url.service.js";
 import { vodEncodeStdout } from "../utils/vod-encode-log.js";
 
@@ -97,6 +98,7 @@ export async function tryFacebookSyndicationAfterJobCompleted(jobId) {
 
   for (const account of accounts) {
     const accountId = String(account.get("id"));
+    if (!isSyndicationDestination(fb, accountId)) continue;
     const prevUp =
       uploadsMap[accountId] && typeof uploadsMap[accountId] === "object" && !Array.isArray(uploadsMap[accountId])
         ? uploadsMap[accountId]
@@ -114,7 +116,7 @@ export async function tryFacebookSyndicationAfterJobCompleted(jobId) {
     );
 
     try {
-      const publish = resolveFacebookPublishOptions(account.get("settings"), opt, clipMeta);
+      const publish = resolveFacebookPublishOptions(account.get("settings"), destinationPublishOptions(fb, opt, accountId), clipMeta);
       const result = await uploadVideoToFacebook({
         tenantId: job.tenantId,
         accountId,

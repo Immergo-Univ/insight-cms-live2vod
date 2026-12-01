@@ -427,6 +427,10 @@ export interface EditorClipYoutubeSyndicationOptions {
 export interface EditorClipYoutubeSyndication {
   enabled: boolean;
   options: EditorClipYoutubeSyndicationOptions;
+  /** Destination account ids; omitted means every active account of the network. */
+  accountIds?: string[];
+  /** Per-destination overrides merged over `options` for that account. */
+  accountOptions?: Record<string, Partial<EditorClipYoutubeSyndicationOptions>>;
   upload?: EditorClipYoutubeSyndicationUpload;
   uploads?: Record<string, EditorClipYoutubeSyndicationUpload>;
 }
@@ -444,11 +448,17 @@ export interface EditorClipTwitterSyndicationUpload {
 export interface EditorClipTwitterSyndicationOptions {
   /** Overrides tweet text; defaults to clip title from metadata. */
   textOverride?: string;
+  /** Overrides the account reply setting. */
+  replySettings?: "everyone" | "following" | "mentionedUsers";
 }
 
 export interface EditorClipTwitterSyndication {
   enabled: boolean;
   options: EditorClipTwitterSyndicationOptions;
+  /** Destination account ids; omitted means every active account of the network. */
+  accountIds?: string[];
+  /** Per-destination overrides merged over `options` for that account. */
+  accountOptions?: Record<string, Partial<EditorClipTwitterSyndicationOptions>>;
   upload?: EditorClipTwitterSyndicationUpload;
   uploads?: Record<string, EditorClipTwitterSyndicationUpload>;
 }
@@ -471,6 +481,10 @@ export interface EditorClipFacebookSyndicationOptions {
 export interface EditorClipFacebookSyndication {
   enabled: boolean;
   options: EditorClipFacebookSyndicationOptions;
+  /** Destination account ids; omitted means every active account of the network. */
+  accountIds?: string[];
+  /** Per-destination overrides merged over `options` for that account. */
+  accountOptions?: Record<string, Partial<EditorClipFacebookSyndicationOptions>>;
   upload?: EditorClipFacebookSyndicationUpload;
   uploads?: Record<string, EditorClipFacebookSyndicationUpload>;
 }
@@ -497,6 +511,10 @@ export interface EditorClipInstagramSyndicationOptions {
 export interface EditorClipInstagramSyndication {
   enabled: boolean;
   options: EditorClipInstagramSyndicationOptions;
+  /** Destination account ids; omitted means every active account of the network. */
+  accountIds?: string[];
+  /** Per-destination overrides merged over `options` for that account. */
+  accountOptions?: Record<string, Partial<EditorClipInstagramSyndicationOptions>>;
   upload?: EditorClipInstagramSyndicationUpload;
   uploads?: Record<string, EditorClipInstagramSyndicationUpload>;
 }
@@ -525,6 +543,10 @@ export interface EditorClipTiktokSyndicationOptions {
 export interface EditorClipTiktokSyndication {
   enabled: boolean;
   options: EditorClipTiktokSyndicationOptions;
+  /** Destination account ids; omitted means every active account of the network. */
+  accountIds?: string[];
+  /** Per-destination overrides merged over `options` for that account. */
+  accountOptions?: Record<string, Partial<EditorClipTiktokSyndicationOptions>>;
   upload?: EditorClipTiktokSyndicationUpload;
   uploads?: Record<string, EditorClipTiktokSyndicationUpload>;
 }

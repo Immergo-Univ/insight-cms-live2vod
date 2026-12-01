@@ -5,6 +5,7 @@ import { uploadVideoToTiktok } from "./tenant-syndication.service.js";
 import { getTiktokSyndicationDefaults } from "./admin-settings.service.js";
 import { resolveTiktokPublishOptions } from "./social-account-settings.service.js";
 import { getActiveAccountsForPublish } from "./tenant-syndication-accounts.service.js";
+import { destinationPublishOptions, isSyndicationDestination } from "./syndication-destinations.util.js";
 import { resolveJobSyndicationMp4Url } from "./encoder-output-url.service.js";
 import { vodEncodeStdout } from "../utils/vod-encode-log.js";
 
@@ -99,6 +100,7 @@ export async function tryTiktokSyndicationAfterJobCompleted(jobId) {
 
   for (const account of accounts) {
     const accountId = String(account.get("id"));
+    if (!isSyndicationDestination(tt, accountId)) continue;
     const prevUp =
       uploadsMap[accountId] && typeof uploadsMap[accountId] === "object" && !Array.isArray(uploadsMap[accountId])
         ? uploadsMap[accountId]
@@ -116,7 +118,7 @@ export async function tryTiktokSyndicationAfterJobCompleted(jobId) {
     );
 
     try {
-      const publish = resolveTiktokPublishOptions(account.get("settings"), opt, clipMeta, adminDefaults);
+      const publish = resolveTiktokPublishOptions(account.get("settings"), destinationPublishOptions(tt, opt, accountId), clipMeta, adminDefaults);
       const result = await uploadVideoToTiktok({
         tenantId: job.tenantId,
         accountId,

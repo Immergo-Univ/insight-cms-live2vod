@@ -503,6 +503,7 @@ export function EditorRightPanel({
         clipUrl={clipUrl}
         channelId={channelId}
         readOnly={syndicationReadOnly}
+        onEditClipDetails={syndicationClipId ? () => setClipMetadataId(syndicationClipId) : undefined}
         syndicationYoutubeEnabled={syndicationYoutubeEnabled}
         syndicationYoutubeDefaultEnabled={syndicationYoutubeDefaultEnabled}
         syndicationTwitterEnabled={syndicationTwitterEnabled}

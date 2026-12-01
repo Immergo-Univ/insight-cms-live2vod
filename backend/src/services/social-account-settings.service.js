@@ -117,9 +117,10 @@ export function resolveTwitterPublishOptions(settings, opt, meta) {
   const clip = asRecord(opt);
   const baseText =
     asTrimmedString(clip.textOverride) || applyTextTemplate(account.textTemplate, meta) || asTrimmedString(meta?.title);
+  const replySettings = TWITTER_REPLY_SETTINGS.has(clip.replySettings) ? clip.replySettings : account.replySettings;
   return {
     text: appendHashtags(baseText, account.hashtags) || " ",
-    replySettings: account.replySettings === "everyone" ? undefined : account.replySettings,
+    replySettings: replySettings === "everyone" ? undefined : replySettings,
   };
 }
 

@@ -4,6 +4,7 @@ import { getJob, mergeJobEditorSpec } from "./vod-jobs.store.js";
 import { uploadVideoToTwitter } from "./tenant-syndication.service.js";
 import { resolveTwitterPublishOptions } from "./social-account-settings.service.js";
 import { getActiveAccountsForPublish } from "./tenant-syndication-accounts.service.js";
+import { destinationPublishOptions, isSyndicationDestination } from "./syndication-destinations.util.js";
 import { resolveJobSyndicationMp4Url } from "./encoder-output-url.service.js";
 import { vodEncodeStdout } from "../utils/vod-encode-log.js";
 
@@ -97,6 +98,7 @@ export async function tryTwitterSyndicationAfterJobCompleted(jobId) {
 
   for (const account of accounts) {
     const accountId = String(account.get("id"));
+    if (!isSyndicationDestination(tw, accountId)) continue;
     const prevUp =
       uploadsMap[accountId] && typeof uploadsMap[accountId] === "object" && !Array.isArray(uploadsMap[accountId])
         ? uploadsMap[accountId]
@@ -114,7 +116,7 @@ export async function tryTwitterSyndicationAfterJobCompleted(jobId) {
     );
 
     try {
-      const publish = resolveTwitterPublishOptions(account.get("settings"), opt, clipMeta);
+      const publish = resolveTwitterPublishOptions(account.get("settings"), destinationPublishOptions(tw, opt, accountId), clipMeta);
       const result = await uploadVideoToTwitter({
         tenantId: job.tenantId,
         accountId,

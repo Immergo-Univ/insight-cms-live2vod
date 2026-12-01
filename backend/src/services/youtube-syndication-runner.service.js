@@ -4,6 +4,7 @@ import { getJob, mergeJobEditorSpec } from "./vod-jobs.store.js";
 import { uploadVideoToYoutube } from "./tenant-syndication.service.js";
 import { resolveYoutubePublishOptions } from "./youtube-account-settings.service.js";
 import { getActiveAccountsForPublish } from "./tenant-syndication-accounts.service.js";
+import { destinationPublishOptions, isSyndicationDestination } from "./syndication-destinations.util.js";
 import { resolveJobSyndicationMp4Url } from "./encoder-output-url.service.js";
 import { vodEncodeStdout } from "../utils/vod-encode-log.js";
 
@@ -116,6 +117,7 @@ export async function tryYoutubeSyndicationAfterJobCompleted(jobId) {
 
   for (const account of accounts) {
     const accountId = String(account.get("id"));
+    if (!isSyndicationDestination(yt, accountId)) continue;
     const prevUp =
       uploadsMap[accountId] && typeof uploadsMap[accountId] === "object" && !Array.isArray(uploadsMap[accountId])
         ? uploadsMap[accountId]
@@ -134,7 +136,7 @@ export async function tryYoutubeSyndicationAfterJobCompleted(jobId) {
     );
 
     try {
-      const publish = resolveYoutubePublishOptions(account.get("settings"), opt, clipMeta);
+      const publish = resolveYoutubePublishOptions(account.get("settings"), destinationPublishOptions(yt, opt, accountId), clipMeta);
       const result = await uploadVideoToYoutube({
         tenantId: job.tenantId,
         accountId,
